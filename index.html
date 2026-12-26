@@ -1,0 +1,1246 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#35406f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wetter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<title>Wetter Ottobeuren</title>
+<style>
+  :root { --ink: #fff; --panel: rgba(27, 34, 68, .62); --sun: #ffd45e; }
+  html { font-size: clamp(12px, min(1.9vh, 1.15vw), 27px); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #7f9dbd; }
+  body { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif; color: var(--ink); }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .scrim { position: fixed; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, rgba(18, 26, 60, .66) 0%, rgba(18, 26, 60, .5) 26%, rgba(18, 26, 60, 0) 52%),
+      linear-gradient(0deg, rgba(18, 26, 60, .6) 0%, rgba(18, 26, 60, 0) 14%); }
+  .info { position: fixed; left: 3rem; top: 2.4rem; width: 27rem; pointer-events: none; }
+  h1 { margin: 0; font-size: 1.7rem; font-weight: 700; }
+  .when { margin: .25rem 0 0; font-size: 1rem; min-height: 1.3em; }
+  .dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: #7dea9b; margin-right: .45em; }
+  .temp { margin: 1.1rem 0 0; font-size: 7.4rem; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .temp small { font-size: 2.6rem; font-weight: 600; letter-spacing: 0; margin-left: .5rem; }
+  .desc { margin: .5rem 0 0; font-size: 2rem; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+  .feels { margin: .3rem 0 0; font-size: 1.15rem; min-height: 1.3em; }
+  .stats { margin: 1.7rem 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.1rem 1.2rem; }
+  .stats div { min-width: 0; }
+  .stats dt { font-size: .92rem; color: #dbe4ff; }
+  .stats dd { margin: .1rem 0 0; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stats dd small { display: block; font-size: .84rem; font-weight: 500; color: #dbe4ff; white-space: nowrap; }
+  .dock { position: fixed; left: 2rem; right: 2rem; bottom: 2.3rem; display: grid; gap: .6rem; }
+  .hours { margin: 0; padding: .45rem .3rem .5rem; list-style: none; background: var(--panel); border-radius: 1.1rem; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .hours[hidden] { display: none; }
+  .hours li { display: grid; justify-items: center; font-variant-numeric: tabular-nums; border-radius: .7rem; padding: .1rem 0; white-space: nowrap; }
+  .hours li.now { background: rgba(255, 255, 255, .17); }
+  .hours li.past { opacity: .5; }
+  .hours li.midnight { box-shadow: -1px 0 0 rgba(255, 255, 255, .4); border-radius: 0; }
+  .hours .h { font-size: .88rem; color: #dbe4ff; }
+  .hours canvas { width: 2.5rem; height: 2.1rem; }
+  .hours .t { font-size: 1.02rem; font-weight: 700; }
+  .hours .p { font-size: .82rem; color: #bfe0ff; }
+  .days { display: grid; grid-template-columns: repeat(8, 1fr); gap: .6rem; }
+  .day { font: inherit; color: inherit; border: 2px solid transparent; background: var(--panel); border-radius: 1.1rem; cursor: pointer;
+    padding: .55rem .4rem .6rem; display: grid; justify-items: center; gap: .1rem; min-width: 0; transition: background .2s; }
+  .day:hover { background: rgba(27, 34, 68, .8); }
+  .day[aria-pressed="true"] { border-color: var(--sun); background: rgba(27, 34, 68, .86); }
+  .day:focus-visible, .retry:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .day .n { font-size: 1.02rem; font-weight: 700; }
+  .day canvas { width: 4rem; height: 3.4rem; }
+  .day .t { font-size: 1.12rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .day .t span { font-weight: 500; color: #cfdaf8; margin-left: .35em; }
+  .day .p { font-size: .88rem; color: #bfe0ff; }
+  .credits { position: fixed; left: 2.2rem; right: 2.2rem; bottom: .6rem; font-size: .78rem; display: flex; justify-content: space-between; gap: 1rem; text-shadow: 0 1px 3px rgba(18,26,60,.9); }
+  .credits a { color: inherit; }
+  .notice { position: fixed; left: 50%; transform: translateX(-50%); top: 1.4rem; background: rgba(27, 34, 68, .9); border-radius: 1rem; padding: .7rem 1.1rem; font-size: 1rem; display: flex; align-items: center; gap: 1rem; }
+  .notice[hidden] { display: none; }
+  .retry { font: inherit; font-weight: 700; border: 0; border-radius: 99px; padding: .4rem 1rem; background: var(--sun); color: #3d2f12; cursor: pointer; white-space: nowrap; }
+  .short { display: none; }
+
+  /* ---------- Hochformat: Handy und Tablet ---------- */
+  @media (max-aspect-ratio: 1/1) {
+    html { font-size: clamp(14px, 4.1vw, 21px); }
+    body { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+    #scene { touch-action: none; }
+    .scrim { background: linear-gradient(180deg, rgba(18, 26, 60, .6) 0%, rgba(18, 26, 60, .46) 32%, rgba(18, 26, 60, 0) 50%), linear-gradient(0deg, rgba(18, 26, 60, .6) 0%, rgba(18, 26, 60, 0) 14%); }
+    .info { left: 1.2rem; right: 1.2rem; width: auto; top: calc(env(safe-area-inset-top) + .8rem); }
+    h1 { font-size: 1.35rem; }
+    .when { margin-top: .1rem; font-size: .88rem; }
+    .temp { margin-top: .35rem; font-size: 5rem; }
+    .temp small { font-size: 1.9rem; }
+    .desc { margin-top: .15rem; font-size: 1.4rem; }
+    .feels { margin-top: .1rem; font-size: .95rem; }
+    .stats { margin-top: .7rem; gap: .5rem .8rem; }
+    .stats dt { font-size: .78rem; }
+    .stats dd { margin: 0; font-size: 1.02rem; }
+    .stats dd small { font-size: .74rem; overflow: hidden; text-overflow: ellipsis; }
+    .dock { left: 0; right: 0; bottom: calc(max(env(safe-area-inset-bottom) - .6rem, .4rem) + 1.5rem); gap: .5rem; }
+    .hours, .days { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .hours::-webkit-scrollbar, .days::-webkit-scrollbar { display: none; }
+    .hours { margin: 0 .8rem; grid-auto-columns: 3.5rem; border-radius: 1.2rem; }
+    .hours .h, .hours .p { font-size: .8rem; }
+    .days { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 5.9rem; gap: .45rem; padding: 0 .8rem; scroll-padding: 0 .8rem; }
+    .day { padding: .45rem .2rem .5rem; }
+    .day .n { font-size: .92rem; }
+    .day canvas { width: 3.3rem; height: 2.8rem; }
+    .day .t { font-size: 1.05rem; }
+    .day .p { font-size: .76rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .credits { left: 1rem; right: 1rem; bottom: max(env(safe-area-inset-bottom) - .6rem, .4rem); font-size: .68rem; justify-content: center; gap: .8rem; white-space: nowrap; }
+    .long { display: none; } .short { display: inline; }
+    .notice { top: calc(env(safe-area-inset-top) + .5rem); width: calc(100% - 1.6rem); box-sizing: border-box; justify-content: space-between; font-size: .9rem; z-index: 2; }
+  }
+  @media (max-aspect-ratio: 1/1) and (max-height: 720px) {
+    .temp { font-size: 4rem; } .stats dd small { display: none; } .stats { margin-top: .4rem; gap: .25rem .8rem; }
+    .day canvas { height: 2.3rem; width: 2.7rem; } .hours canvas { height: 1.8rem; }
+  }
+  /* ---------- Handy quer: nur das Wichtigste ---------- */
+  @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+    .stats, .day .p { display: none; }
+    .info { left: calc(env(safe-area-inset-left) + 1.6rem); top: 1rem; }
+    .temp { font-size: 5rem; margin-top: .3rem; } .desc { font-size: 1.5rem; }
+    .dock { left: calc(env(safe-area-inset-left) + 1rem); right: calc(env(safe-area-inset-right) + 1rem); }
+    .hours { overflow-x: auto; grid-auto-columns: minmax(3.4rem, 1fr); scrollbar-width: none; }
+    .day { padding: .3rem; } .day canvas { width: 2.4rem; height: 2rem; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="Animierte Wetterszene mit einem Schaf"></canvas>
+<div class="scrim"></div>
+<main class="info">
+  <h1>Ottobeuren</h1>
+  <p class="when" id="when">Wetterdaten werden geladen …</p>
+  <p class="temp" id="temp"></p>
+  <p class="desc" id="desc"></p>
+  <p class="feels" id="feels"></p>
+  <dl class="stats" id="stats"></dl>
+</main>
+<div class="dock" id="dock">
+<ol class="hours" id="hours" hidden></ol>
+<nav class="days" id="days" aria-label="Jetzt und Vorhersage für 7 Tage"></nav>
+</div>
+<div class="notice" id="notice" role="status" hidden><span id="noticeText"></span><button class="retry" id="retry">Erneut versuchen</button></div>
+<footer class="credits">
+  <span>Messwerte: <span class="long">Deutscher Wetterdienst</span><span class="short">DWD</span> über <a href="https://brightsky.dev" target="_blank" rel="noopener">Bright Sky</a></span>
+  <span><span class="long">Vorhersage: </span><a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</span>
+</footer>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2, { sin, cos, abs, max, min, floor, PI } = Math;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => max(a, min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const rnd = i => { const v = sin(i * 127.1 + 311.7) * 43758.5453; return v - floor(v); };
+
+/* =====================================================================
+   1. DATEN
+   ===================================================================== */
+const LAT = 47.9413, LON = 10.2997;
+const URL_LIVE = `https://api.brightsky.dev/current_weather?lat=${LAT}&lon=${LON}`;
+const URL_FORECAST = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&timezone=Europe%2FBerlin&forecast_days=7`
+  + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl'
+  + '&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,snowfall,weather_code,cloud_cover,wind_gusts_10m,pressure_msl,is_day'
+  + '&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,precipitation_probability_max,sunrise,sunset,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant';
+const MIN = 60000, STALE = 120 * MIN, STORE = 'wetter-ottobeuren-v2';
+const params = new URLSearchParams(location.search);
+const test = params.has('szene') ? { kind: params.get('szene'), phase: params.get('zeit') || 'tag', temp: params.get('temp'), wind: params.get('wind'), amount: params.get('menge'), variant: params.get('variante') } : null;
+
+let store = { live: null, liveAt: 0, fc: null, fcAt: 0 };
+try { store = Object.assign(store, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch (e) { /* kein Zwischenspeicher */ }
+const failed = { live: false, fc: false };
+let loading = false;
+
+async function getJson(url) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+async function refresh(force) {
+  if (loading) return;
+  loading = true;
+  const now = Date.now(), jobs = [];
+  if (force || failed.live || now - store.liveAt >= 5 * MIN) jobs.push(getJson(URL_LIVE).then(d => {
+    if (!d.weather || !d.sources) throw new Error('Antwort unvollständig');
+    store.live = d; store.liveAt = Date.now(); failed.live = false;
+  }).catch(() => { failed.live = true; }));
+  if (force || failed.fc || now - store.fcAt >= 30 * MIN) jobs.push(getJson(URL_FORECAST).then(d => {
+    if (!d.daily || !d.hourly || !d.current) throw new Error('Antwort unvollständig');
+    store.fc = d; store.fcAt = Date.now(); failed.fc = false;
+  }).catch(() => { failed.fc = true; }));
+  await Promise.all(jobs);
+  loading = false;
+  try { localStorage.setItem(STORE, JSON.stringify(store)); } catch (e) { /* egal */ }
+  render();
+}
+
+const berlin = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });
+const localIso = ms => berlin.format(new Date(ms)).replace(' ', 'T');       // 2026-12-25T11:14
+const minutes = iso => +iso.slice(11, 13) * 60 + +iso.slice(14, 16);
+const isSnowCode = c => (c >= 71 && c <= 77) || c === 85 || c === 86;
+const isIceCode = c => c === 56 || c === 57 || c === 66 || c === 67;
+const byCloud = cc => cc < 25 ? 'sonne' : cc < 70 ? 'leicht' : 'bedeckt';
+
+function phaseNow(fc) {
+  const now = localIso(Date.now()), i = fc ? fc.daily.time.indexOf(now.slice(0, 10)) : -1;
+  const m = minutes(now), up = i < 0 ? 420 : minutes(fc.daily.sunrise[i]), down = i < 0 ? 1140 : minutes(fc.daily.sunset[i]);
+  if (m < up - 35 || m > down + 35) return 'nacht';
+  if (m < up + 25 || m > down - 25) return 'daemmerung';
+  return 'tag';
+}
+
+/** Live-Werte: Messung zuerst, Modell als Ersatz. Jeder Wert merkt sich seine Herkunft. */
+function buildLive() {
+  const b = store.live && Date.now() - Date.parse(store.live.weather.timestamp) < STALE ? store.live : null;
+  const m = store.fc && (!b || Date.now() - store.fcAt < STALE) ? store.fc.current : null;     // altes Modell nicht mit frischer Messung mischen
+  const last = b || (!m && store.live) || null;       // ganz ohne Modell lieber alte Messung (mit Zeitangabe) als nichts
+  if (!last && !m) return null;
+  const w = last && last.weather;
+  const pick = (fields, model) => {
+    if (w) for (const f of fields) if (w[f] !== null && w[f] !== undefined) {
+      const id = (w.fallback_source_ids && w.fallback_source_ids[f]) || w.source_id, s = last.sources.find(q => q.id === id);
+      return { v: w[f], src: s ? s.station_name : 'DWD', km: s ? Math.round(s.distance / 1000) : null };
+    }
+    return { v: m ? m[model] : null, src: 'Modellwert', km: null };
+  };
+  const L = {
+    temp: pick(['temperature'], 'temperature_2m'), hum: pick(['relative_humidity'], 'relative_humidity_2m'),
+    press: pick(['pressure_msl'], 'pressure_msl'), cloud: pick(['cloud_cover'], 'cloud_cover'),
+    wind: pick(['wind_speed_10', 'wind_speed_30', 'wind_speed_60'], 'wind_speed_10m'),
+    gust: pick(['wind_gust_speed_10', 'wind_gust_speed_30', 'wind_gust_speed_60'], 'wind_gusts_10m'),
+    dir: pick(['wind_direction_10', 'wind_direction_30', 'wind_direction_60'], 'wind_direction_10m'),
+    rain: pick(['precipitation_60'], 'precipitation'),
+    time: w ? localIso(Date.parse(w.timestamp)) : m.time,
+  };
+  const t = L.temp.v;
+  L.feels = m && t !== null ? t + m.apparent_temperature - m.temperature_2m : null;
+  // Rate in mm/h: Messung der letzten 10 Minuten entscheidet über nass oder trocken
+  const rate = w && w.precipitation_10 !== null && w.precipitation_10 !== undefined ? w.precipitation_10 * 6
+    : w && w.precipitation_30 !== null && w.precipitation_30 !== undefined ? w.precipitation_30 * 2 : m ? m.precipitation * 4 : 0;
+  const cond = w ? w.condition : null, code = m ? m.weather_code : 0, wet = rate > 0;
+  if (cond === 'thunderstorm' || (wet && code >= 95)) L.kind = 'gewitter';
+  else if (wet) {
+    if (cond === 'snow') L.kind = 'schnee';
+    else if (cond === 'rain' || cond === 'sleet') L.kind = t < 0 ? 'eis' : 'regen';
+    else L.kind = isIceCode(code) ? 'eis' : isSnowCode(code) || t <= 0.5 ? 'schnee' : 'regen';
+  }
+  else if (cond === 'fog' || ((code === 45 || code === 48) && !(w && w.visibility > 1000))) L.kind = 'nebel';
+  else if (L.gust.v >= 50) L.kind = 'sturm';
+  else L.kind = byCloud(L.cloud.v ?? 50);
+  L.rate = rate; L.phase = phaseNow(store.fc);
+  return L;
+}
+
+/** Ein Vorhersagetag: Wetterlage aus den Stunden 7–20 Uhr statt aus dem „schlimmsten“ Tagescode. */
+function buildDays() {
+  const f = store.fc; if (!f) return [];
+  const today = localIso(Date.now()).slice(0, 10), d = f.daily, h = f.hourly;
+  return d.time.map((date, i) => {
+    const idx = [];
+    h.time.forEach((t, k) => { const hr = +t.slice(11, 13); if (t.startsWith(date) && hr >= 8 && hr <= 20) idx.push(k); });
+    const col = n => idx.map(k => h[n][k]).filter(v => v !== null);
+    const sum = a => a.reduce((x, y) => x + y, 0), mean = a => a.length ? sum(a) / a.length : null;
+    const codes = col('weather_code'), pr = col('precipitation'), wetH = pr.filter(v => v >= 0.1).length, total = sum(pr);
+    const snowMm = sum(col('snowfall')) * 10 / 7;     // Open-Meteo: 7 cm Schnee = 10 mm Wasser
+    const clouds = col('cloud_cover').sort((a, b) => a - b);
+    let kind;
+    if (codes.some(c => c >= 95)) kind = 'gewitter';
+    else if (wetH >= 3 || total >= 1) kind = codes.some(isIceCode) ? 'eis' : snowMm >= total / 2 ? 'schnee' : 'regen';
+    else if (codes.filter(c => c === 45 || c === 48).length > codes.length / 2) kind = 'nebel';
+    else if (max(0, ...col('wind_gusts_10m')) >= 50) kind = 'sturm';
+    else kind = byCloud(clouds.length ? clouds[floor(clouds.length / 2)] : 50);
+    return {
+      date, kind, phase: 'tag', rate: total / max(1, wetH), hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], feels: d.apparent_temperature_max[i],
+      sum: d.precipitation_sum[i], prob: d.precipitation_probability_max[i], wind: d.wind_speed_10m_max[i], gust: d.wind_gusts_10m_max[i],
+      dir: d.wind_direction_10m_dominant[i], hum: mean(col('relative_humidity_2m')), press: mean(col('pressure_msl')),
+      rise: d.sunrise[i].slice(11), set: d.sunset[i].slice(11),
+      nightWet: !['regen', 'schnee', 'eis', 'gewitter'].includes(kind) && d.precipitation_sum[i] - total >= 1,
+    };
+  }).filter(x => x.date >= today);
+}
+
+/** Stundenwerte: bei „Jetzt“ die nächsten 24 Stunden, sonst der ganze Tag (nur heute und morgen). */
+function buildHours() {
+  const f = store.fc; if (!f || !f.hourly.precipitation_probability) return [];
+  const h = f.hourly, now = localIso(Date.now()).slice(0, 13) + ':00', today = now.slice(0, 10);
+  const next = new Date(Date.parse(today + 'T12:00Z') + 864e5).toISOString().slice(0, 10), day = selected ? days[selected - 1] && days[selected - 1].date : null;
+  if (selected && day !== today && day !== next) return [];
+  const idx = h.time.map((t, i) => i).filter(i => day ? h.time[i].startsWith(day) : h.time[i] >= now).slice(0, 24);
+  return idx.map(i => {
+    const code = h.weather_code[i], mm = h.precipitation[i], wet = mm >= 0.1;
+    const kind = code >= 95 ? 'gewitter' : wet && isIceCode(code) ? 'eis' : wet && (isSnowCode(code) || h.snowfall[i] * 10 / 7 >= mm / 2) ? 'schnee' : wet ? 'regen'
+      : code === 45 || code === 48 ? 'nebel' : h.wind_gusts_10m[i] >= 50 ? 'sturm' : byCloud(h.cloud_cover[i]);
+    return { time: h.time[i], hour: +h.time[i].slice(11, 13), kind, night: !h.is_day[i], temp: h.temperature_2m[i], prob: h.precipitation_probability[i], mm, now: h.time[i] === now, past: h.time[i] < now };
+  });
+}
+
+/** Zufällige Szene je Tag. Sie bleibt bis zum Neuladen gleich; Tage mit gleichem Wetter bekommen möglichst verschiedene. */
+const picks = new Map();
+const sceneGroup = e => e.kind === 'sonne' && e.phase === 'nacht' ? 'nacht' : e.kind;
+function variantFor(slot, e) {
+  if (test && slot === 'jetzt' && test.variant) return clamp(+test.variant - 1 || 0, 0, 2);
+  const group = sceneGroup(e), old = picks.get(slot); if (old && old.group === group) return old.v;
+  const used = [0, 0, 0]; picks.forEach((q, k) => { if (k !== slot && q.group === group) used[q.v]++; });
+  const free = [0, 1, 2].filter(i => used[i] === min(...used)), v = free[floor(Math.random() * free.length)];
+  picks.set(slot, { group, v }); return v;
+}
+
+function describe(kind, phase, rate) {
+  const lvl = rate < 2.5 ? 0 : rate < 10 ? 1 : 2;
+  return {
+    sonne: phase === 'nacht' ? 'Klar' : 'Sonnig', leicht: 'Leicht bewölkt', bedeckt: 'Bedeckt', nebel: 'Nebel',
+    regen: ['Leichter Regen', 'Regen', 'Starker Regen'][lvl], schnee: ['Leichter Schneefall', 'Schneefall', 'Starker Schneefall'][rate < 1 ? 0 : rate < 4 ? 1 : 2],
+    eis: 'Gefrierender Regen, Glätte', gewitter: 'Gewitter', sturm: 'Stürmisch',
+  }[kind];
+}
+
+/* =====================================================================
+   2. OBERFLÄCHE
+   ===================================================================== */
+let selected = 0, live = null, days = [], env = null, prevEnv = null, fade = 1, stripKey = '';
+const icons = [], hourIcons = []; let hoursKey = '', hoursShown = '';
+const nf = (v, n = 0) => v === null || v === undefined || Number.isNaN(v) ? '–' : (Math.round(v * 10 ** n) / 10 ** n + 0).toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n });
+const deg = v => nf(v).replace('-', '−') + '°';
+const compass = d => d === null || d === undefined ? '' : ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'][Math.round(d / 45) % 8];
+const dayName = (date, style) => new Date(date + 'T12:00').toLocaleDateString('de-DE', { weekday: style });
+const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
+
+function setStats(rows) {
+  $('stats').replaceChildren(...rows.map(([k, v, sub]) => {
+    const d = el('div'), dd = el('dd', '', v); if (sub) dd.append(el('small', '', sub));
+    d.append(el('dt', '', k), dd); return d;
+  }));
+}
+function setEnv(n) {
+  n.amount = n.amount ?? clamp(n.rate / 6, 0.18, 1);
+  const key = e => e && [e.kind, e.phase, e.variant, e.cold, Math.round(e.amount * 8), Math.round(e.wind / 10)].join();
+  if (env && key(env) !== key(n)) { prevEnv = env; fade = 0; }
+  env = n;
+}
+
+function render() {
+  live = buildLive(); days = buildDays();
+  if (test) {
+    const base = live || { temp: {}, hum: {}, press: {}, cloud: {}, wind: {}, gust: {}, dir: {}, rain: {}, time: localIso(Date.now()), feels: null, rate: 2 };
+    live = Object.assign(base, { kind: VARIANTS[test.kind] ? test.kind : 'sonne', phase: test.phase, rate: test.amount ? +test.amount * 6 : 3 });
+    if (test.kind === 'klar') live.phase = 'nacht';
+    if (test.temp !== null) { live.temp = { v: +test.temp, src: 'Test' }; live.feels = null; }
+    if (test.wind !== null) live.wind = { v: +test.wind, src: 'Test' };
+  }
+  if (live) live.variant = variantFor('jetzt', live);
+  days.forEach(d => { d.variant = variantFor(d.date, d); });
+  selected = min(selected, days.length);
+  renderStrip(); renderInfo(); renderNotice();
+}
+function renderStrip() {
+  const items = [];
+  if (live) items.push({ name: 'Jetzt', kind: live.kind, night: live.phase === 'nacht', a: deg(live.temp.v), b: '', p: describe(live.kind, live.phase, live.rate).split(',')[0] });
+  const today = localIso(Date.now()).slice(0, 10);
+  days.forEach((d, i) => items.push({ name: d.date === today ? 'Heute' : i === 1 && days[0].date === today ? 'Morgen' : dayName(d.date, 'long'), kind: d.kind, night: false, a: deg(d.hi), b: deg(d.lo), p: nf(d.prob) + ' % Regen'.replace('Regen', d.kind === 'schnee' ? 'Schnee' : 'Regen') }));
+  const key = JSON.stringify(items), box = $('days');
+  if (key !== stripKey) {
+    const hadFocus = box.contains(document.activeElement);
+    stripKey = key; icons.length = 0;
+    box.replaceChildren(...items.map((it, i) => {
+      const b = el('button', 'day'), cv = el('canvas'), t = el('div', 't', it.a);
+      cv.width = 192; cv.height = 162; cv.setAttribute('aria-hidden', 'true');
+      if (it.b) t.append(el('span', '', it.b));
+      b.append(el('div', 'n', it.name), cv, t, el('div', 'p', it.p));
+      b.type = 'button';
+      b.setAttribute('aria-label', `${it.name}: ${describe(it.kind, it.night ? 'nacht' : 'tag', 3)}, ${it.a}${it.b ? ' bis ' + it.b : ''}, ${it.p}`);
+      b.addEventListener('click', () => select(live ? i : i + 1));
+      icons.push({ c: cv.getContext('2d'), kind: it.kind, night: it.night });
+      return b;
+    }));
+    if (hadFocus) focusDay();
+  }
+  [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String((live ? i : i + 1) === selected)));
+}
+const focusDay = () => { const b = $('days').children[live ? selected : selected - 1]; if (b) b.focus(); };
+
+function renderHours() {
+  const list = buildHours(), box = $('hours'), key = JSON.stringify(list);
+  if (key !== hoursKey) {
+    hoursKey = key; hourIcons.length = 0; box.hidden = !list.length;
+    box.setAttribute('aria-label', 'Stündliche Vorhersage');
+    box.replaceChildren(...list.map((q, i) => {
+      const li = el('li', [q.now && 'now', q.past && 'past', i > 0 && q.hour === 0 && 'midnight'].filter(Boolean).join(' ')), cv = el('canvas');
+      cv.width = 128; cv.height = 108; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', describe(q.kind, q.night ? 'nacht' : 'tag', q.mm));
+      li.title = `${q.hour} Uhr: ${describe(q.kind, q.night ? 'nacht' : 'tag', q.mm)}, ${deg(q.temp)}, ${nf(q.prob)} % Niederschlagsrisiko, ${nf(q.mm, 1)} mm`;
+      li.append(el('div', 'h', q.hour + ' Uhr'), cv, el('div', 't', deg(q.temp)), el('div', 'p', q.mm >= 0.1 ? nf(q.mm, 1) + ' mm' : '0 mm'));     // Menge passt zum Symbol; das Risiko stammt aus einem anderen Modell
+      hourIcons.push({ c: cv.getContext('2d'), kind: q.kind, night: q.night }); return li;
+    }));
+  }
+  if (key !== hoursShown) { hoursShown = key; const n = box.querySelector('.now'); box.scrollLeft = n ? n.offsetLeft - box.offsetLeft - 8 : 0; }
+  fitScene();
+}
+/** Die Szene rückt so weit nach oben, dass das Schaf über den Leisten steht. */
+function fitScene() { const top = $('dock').getBoundingClientRect().top / innerHeight; goalH = clamp(728 / clamp(top, .4, 1), 900, 1500); }
+
+function renderInfo() {
+  if (selected === 0 && !live && days.length) selected = 1;
+  renderHours();
+  const when = $('when'); when.replaceChildren();
+  
+  if (selected === 0) {
+    if (!live) {
+      when.textContent = failed.live || failed.fc ? 'Keine Wetterdaten verfügbar' : 'Wetterdaten werden geladen …';
+      $('temp').textContent = $('desc').textContent = $('feels').textContent = ''; setStats([]);
+      setEnv({ kind: 'leicht', phase: phaseNow(null), cold: false, wind: 10, rate: 0 }); return;
+    }
+    const L = live, src = q => q.src || '', old = Date.now() - Date.parse(store.live ? store.live.weather.timestamp : 0) >= STALE;
+    const measured = L.temp.src !== 'Modellwert' && L.temp.src !== 'Test';
+    if (measured && !old) when.append(el('span', 'dot'));
+    when.append(test ? 'Testansicht, kein echtes Wetter'
+      : measured ? `${old ? 'Letzte Messung' : 'Live'}, ${L.time.slice(11)} Uhr, ${L.temp.src}${L.temp.km ? ` (${L.temp.km} km)` : ''}`
+      : `Modellwert für ${L.time.slice(11)} Uhr`);
+    $('temp').textContent = deg(L.temp.v);
+    $('desc').textContent = describe(L.kind, L.phase, L.rate);
+    $('feels').textContent = L.feels === null ? '' : 'Gefühlt ' + deg(L.feels);
+    const today = days.find(d => d.date === localIso(Date.now()).slice(0, 10));
+    setStats([
+      ['Wind', nf(L.wind.v) + ' km/h', 'aus ' + (compass(L.dir.v) || '–')],
+      ['Böen', nf(L.gust.v) + ' km/h', src(L.gust)],
+      [L.rain.src === 'Modellwert' ? 'Letzte 15 Min.' : 'Letzte Stunde', nf(L.rain.v, 1) + ' mm', src(L.rain)],
+      ['Feuchte', nf(L.hum.v) + ' %', src(L.hum)],
+      ['Luftdruck', nf(L.press.v) + ' hPa', src(L.press)],
+      ['Sonne', today ? '↑ ' + today.rise : '–', today ? '↓ ' + today.set : ''],
+    ]);
+    setEnv({ variant: L.variant, kind: L.kind, phase: L.phase, cold: L.temp.v < 5, wind: L.wind.v ?? 10, rate: L.rate });
+  } else {
+    const d = days[selected - 1]; if (!d) return;
+    when.textContent = new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const lo = el('small', '', deg(d.lo)); $('temp').replaceChildren(deg(d.hi), lo);
+    $('desc').textContent = describe(d.kind, 'tag', d.rate) + (d.nightWet ? ', nachts Niederschlag' : '');
+    $('feels').textContent = 'Gefühlt bis ' + deg(d.feels);
+    setStats([
+      ['Wind', nf(d.wind) + ' km/h', 'aus ' + compass(d.dir)],
+      ['Böen', nf(d.gust) + ' km/h', 'Höchstwert'],
+      ['Niederschlag', nf(d.sum, 1) + ' mm', nf(d.prob) + ' % Risiko'],
+      ['Feuchte', nf(d.hum) + ' %', 'tagsüber'],
+      ['Luftdruck', nf(d.press) + ' hPa', 'tagsüber'],
+      ['Sonne', '↑ ' + d.rise, '↓ ' + d.set],
+    ]);
+    setEnv({ variant: d.variant, kind: d.kind, phase: 'tag', cold: d.hi < 5, wind: d.wind, rate: d.rate });
+  }
+}
+function renderNotice() {
+  const stamp = ms => new Date(ms).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+  let t = '';
+  if (failed.live && failed.fc) t = store.live || store.fc ? 'Keine Verbindung. Stand: ' + stamp(max(store.liveAt, store.fcAt)) : 'Wetterdaten nicht erreichbar. Bitte Internetverbindung prüfen.';
+  else if (failed.fc) t = store.fc ? 'Vorhersage nicht erreichbar. Stand: ' + stamp(store.fcAt) : 'Vorhersage nicht erreichbar.';
+  else if (failed.live) t = store.live && Date.now() - Date.parse(store.live.weather.timestamp) < STALE ? 'Messwerte nicht erreichbar. Stand: ' + stamp(store.liveAt) : 'Messwerte nicht erreichbar. Du siehst Modellwerte.';
+  $('notice').hidden = !t; if ($('noticeText').textContent !== t) $('noticeText').textContent = t;
+}
+function select(i) {
+  const lo = live ? 0 : 1; if (!live && !days.length) return;
+  selected = clamp(i, lo, days.length); renderStrip(); renderInfo();
+  const box = $('days'), b = box.querySelector('[aria-pressed="true"]'); if (b) box.scrollTo({ left: b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2, behavior: calm.matches ? 'auto' : 'smooth' });
+}
+addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+  e.preventDefault(); const f = $('days').contains(document.activeElement); select(selected + d); if (f) focusDay();
+});
+$('retry').addEventListener('click', () => refresh(true));
+
+/* =====================================================================
+   3. ZEICHENGRUNDLAGE  (Szenenraum: Höhe 900, Breite VW je nach Fenster)
+   ===================================================================== */
+let H = 900, goalH = 900, VW = 1600, VIEW = 1600, T = +params.get('sekunde') || 0;
+const cv = $('scene'), g = cv.getContext('2d'), off = document.createElement('canvas'), og = off.getContext('2d');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+// Auf schmalen Bildschirmen bleibt die Szene mindestens 1050 breit; gezeigt wird der Ausschnitt rund ums Schaf.
+const setView = () => { VIEW = H * cv.width / cv.height; VW = max(VIEW, 1050); };
+const WIDE = { waesche: 1250, sturm: 1150, gewitter: 1200, bett: 1150 };    // Schaf steht weit rechts: mehr Raum, damit es mittig passt
+const CENTER = { wiese: .72, picknick: .7, nacht: .69, lagerfeuer: .7, sternwarte: .645, leicht: .66, ballon: .69, gipfel: .7, bedeckt: .71, malen: .665, stricken: .73, nebel: .71, detektiv: .69, bushalt: .66, schiffchen: .655,
+  schnee: .67, schaufeln: .66, schlitten: .68, eis: .7, eisstock: .63, streuen: .7, gewitter: .71, bett: .72, scheune: .74, sturm: .755, waesche: .76, hutjagd: .7 };
+function resize() {
+  const w = innerWidth, h = innerHeight; if (!w || !h) return;
+  let r = min(devicePixelRatio || 1, 2); r = min(r, Math.sqrt(4.2e6 / (w * h)));
+  cv.width = off.width = Math.round(w * r); cv.height = off.height = Math.round(h * r); setView(); fitScene();
+}
+addEventListener('resize', resize); resize();
+new ResizeObserver(fitScene).observe($('dock'));      // misst neu, sobald sich die Leisten ändern
+
+// Farben: K() färbt Landschaft, S() das Schaf passend zu Tageszeit und Wetter ein
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const mixA = (A, B, t) => A.map((v, i) => v + (B[i] - v) * t);
+let tints = [], cache = null; const caches = {};
+const GLOOM = { bedeckt: 1, regen: 1, nebel: 1, schnee: 1, eis: 1, sturm: .5 };
+function setTint(e) {
+  tints = [];
+  if (GLOOM[e.kind]) tints.push([hex('#8c99ad'), .24 * GLOOM[e.kind]]);
+  if (e.phase === 'daemmerung') tints.push([hex('#d0686c'), .2], [hex('#2a2458'), .26]);
+  if (e.phase === 'nacht') tints.push([hex('#131b45'), .64]);
+  const k = e.kind + e.phase; cache = caches[k] = caches[k] || new Map();
+}
+const shade = (h, f) => { const k = h + f; let v = cache.get(k); if (!v) { let a = hex(h); for (const [c, t] of tints) a = mixA(a, c, t * f); v = `rgb(${a.map(Math.round).join()})`; cache.set(k, v); } return v; };
+const K = h => shade(h, 1), S = h => shade(h, .42);
+
+const circ = (c, x, y, r) => { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); };
+const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
+const oval = (c, x, y, a, b, col, rot = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, rot, 0, TAU); c.fill(); };
+const box = (c, x, y, w, h, r, col) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const poly = (c, pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fill(); };
+const line = (c, pts, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); };
+const vgrad = (c, y0, y1, ...cols) => { const l = c.createLinearGradient(0, y0, 0, y1); cols.forEach((k, i) => l.addColorStop(i / (cols.length - 1), k)); return l; };
+function glow(c, x, y, r, rgb, a) { const l = c.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${rgb},${a})`); l.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = l; c.fillRect(x - r, y - r, r * 2, r * 2); }
+
+const SKY = {
+  klar: { tag: ['#3f9fec', '#a9dcff', '#e9f7ff'], daemmerung: ['#46468f', '#e2838c', '#ffd6a0'], nacht: ['#090e33', '#1d2560', '#4a4a92'] },
+  grau: { tag: ['#8197b0', '#b1c1cf', '#dce4e8'], daemmerung: ['#4f5474', '#94869b', '#d1b4a8'], nacht: ['#12182f', '#222a47', '#3a4362'] },
+  hell: { tag: ['#9db3c9', '#c9d7e4', '#f0f4f7'], daemmerung: ['#5b6086', '#a797ae', '#e0c4bb'], nacht: ['#141b38', '#2a3356', '#4c5779'] },
+};
+function sky(c, e, set) { c.fillStyle = vgrad(c, 0, 620, ...SKY[set][e.phase]); c.fillRect(0, 0, VW, H); }
+function stars(c, n, a = 1) {
+  for (let i = 0; i < n; i++) { c.globalAlpha = a * (.35 + .65 * abs(sin(T * (.5 + rnd(i)) + i))); dot(c, rnd(i + 900) * VW, rnd(i + 40) * 520, .9 + rnd(i + 7) * 1.7, '#fff'); }
+  c.globalAlpha = 1;
+}
+function moon(c, x, y, r) {
+  glow(c, x, y, r * 4, '255,240,200', .35); dot(c, x, y, r, '#fff3cf');
+  dot(c, x - r * .3, y - r * .2, r * .2, '#eeddb0'); dot(c, x + r * .3, y + r * .32, r * .15, '#eeddb0'); dot(c, x + r * .1, y - r * .5, r * .1, '#eeddb0');
+}
+function sun(c, x, y, r) {      // angelehnt an drawSun aus dem Spiel
+  glow(c, x, y, r * 5, '255,236,160', .6);
+  c.save(); c.translate(x, y); c.rotate(T * .12);
+  for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); const l = r * (1.55 + .1 * sin(T * 2 + i * 2)); poly(c, [[-r * .16, -r * 1.14], [0, -l], [r * .16, -r * 1.14]], '#ffc94a'); }
+  c.restore(); dot(c, x, y, r, '#ffe27a'); dot(c, x - r * .12, y - r * .12, r * .8, '#ffec9c');
+}
+function skyLight(c, e, x, y, r) { if (e.phase === 'nacht') moon(c, x, y, r * .8); else if (e.phase === 'tag') sun(c, x, y, r); else { glow(c, x, 470, 420, '255,200,130', .7); dot(c, x, 470, r * 1.05, '#ffd9a0'); } }
+
+function cloud(c, x, y, w, top, bot) {
+  c.fillStyle = vgrad(c, y - w * .36, y + w * .1, top, bot); c.beginPath();
+  circ(c, x - w * .32, y - w * .05, w * .15); circ(c, x - w * .11, y - w * .17, w * .2); circ(c, x + w * .13, y - w * .13, w * .18); circ(c, x + w * .32, y - w * .035, w * .14);
+  c.roundRect(x - w * .46, y - w * .08, w * .92, w * .185, w * .09); c.fill();
+}
+function clouds(c, n, y0, y1, size, speed, top, bot, a, seed = 0) {
+  c.globalAlpha = a;
+  for (let i = 0; i < n; i++) {
+    const w = size * (.65 + .7 * rnd(seed + i)), span = VW + w * 1.2;
+    cloud(c, ((i / n + rnd(seed + i + 50) * .12) * span + T * speed * (.7 + .6 * rnd(seed + i + 9))) % span - w * .6, lerp(y0, y1, rnd(seed + i + 20)), w, top, bot);
+  }
+  c.globalAlpha = 1;
+}
+function alps(c, base, amp, seed, col, dark, snow) {
+  const st = 105, P = []; for (let i = 0; i * st < VW + st * 2; i++) P.push([i * st - st * .5 + rnd(seed + i + 70) * 30, base - amp * (i % 2 ? .55 + .45 * rnd(seed + i) : .1 + .25 * rnd(seed + i))]);
+  poly(c, [[P[0][0], base + 60], ...P, [P[P.length - 1][0], base + 60]], col);
+  for (let i = 1; i < P.length - 1; i += 2) {
+    const p = P[i], l = P[i - 1], r = P[i + 1], q = (a, t) => [lerp(p[0], a[0], t), lerp(p[1], a[1], t)];
+    poly(c, [p, r, [r[0], base + 60], [p[0] + 14, base + 60], [p[0] - 10, lerp(p[1], base, .5)]], dark);
+    const a = q(l, .42), b = q(r, .46), h = b[1] - p[1];
+    poly(c, [p, a, [lerp(a[0], p[0], .45), a[1] - h * .22], [lerp(a[0], p[0], .8), a[1] + h * .12], [p[0] + 8, a[1] - h * .2], [lerp(p[0], b[0], .55), b[1] + h * .06], [lerp(p[0], b[0], .75), b[1] - h * .16], b], snow);
+  }
+}
+const hy = (x, y, a, s) => y + sin(x * .0034 + s) * a + sin(x * .0081 + s * 2.3) * a * .35;
+function hill(c, y, a, s, top, bot) {
+  c.fillStyle = vgrad(c, y - a, y + 230, top, bot); c.beginPath(); c.moveTo(0, H);
+  for (let x = 0; x <= VW + 30; x += 30) c.lineTo(x, hy(x, y, a, s)); c.lineTo(VW + 30, H); c.fill();
+}
+function fir(c, x, y, h, col, dark, snow, sway = 0) {
+  box(c, x - h * .035, y - h * .14, h * .07, h * .16, 2, K('#6b4c3b'));
+  for (let i = 0; i < 4; i++) {
+    const b = y - h * (.1 + i * .2), w = h * (.27 - i * .052), t = b - h * .34, sx = sway * (i + 1) * h * .012, tx = x + sx * 1.6;
+    c.fillStyle = i % 2 ? col : dark; c.beginPath(); c.moveTo(tx, t); c.quadraticCurveTo(x + sx + w * .35, b - h * .1, x + sx + w, b); c.quadraticCurveTo(x + sx, b + h * .05, x + sx - w, b); c.quadraticCurveTo(x + sx - w * .35, b - h * .1, tx, t); c.fill();
+    if (snow) { c.fillStyle = K('#f7fbff'); c.beginPath(); c.moveTo(tx, t); c.quadraticCurveTo(x + sx + w * .3, b - h * .13, x + sx + w * .8, b - h * .035); c.quadraticCurveTo(x + sx + w * .3, b - h * .07, x + sx, b - h * .1); c.quadraticCurveTo(x + sx - w * .4, b - h * .05, x + sx - w * .8, b - h * .035); c.quadraticCurveTo(x + sx - w * .3, b - h * .13, tx, t); c.fill(); }
+  }
+}
+function branch(c, x, y, len, a, d, seed, sway) {
+  const x2 = x + cos(a) * len, y2 = y + sin(a) * len; c.lineWidth = d * 2.6; c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.stroke();
+  if (d > 1) for (const k of [-1, 1]) branch(c, x2, y2, len * (.68 + .12 * rnd(seed + d)), a + k * (.35 + .25 * rnd(seed + d * 3 + k)) + sway, d - 1, seed + k * 2 + 5, sway);
+}
+function tree(c, x, y, h, bare, seed, sway = 0) {
+  c.strokeStyle = K('#6b4c3b'); c.lineCap = 'round';
+  if (bare) { branch(c, x, y, h * .32, -PI / 2, 5, seed, sway * .02); return; }
+  c.lineWidth = h * .08; c.beginPath(); c.moveTo(x, y); c.lineTo(x + sway * 2, y - h * .5); c.stroke();
+  const sx = sway * h * .02;
+  [[0, -.62, .3, '#5da452'], [-.22, -.52, .2, '#5da452'], [.22, -.54, .21, '#5da452'], [-.08, -.74, .22, '#74bb60'], [.12, -.66, .17, '#74bb60'], [-.2, -.6, .11, '#8bcb70']].forEach(q => dot(c, x + q[0] * h + sx, y + q[1] * h, q[2] * h, K(q[3])));
+}
+function window_(c, x, y, w, h, lit, shutter) {
+  if (shutter) { box(c, x - w * .5, y, w * .42, h, 2, K(shutter)); box(c, x + w * 1.08, y, w * .42, h, 2, K(shutter)); }
+  box(c, x - 3, y - 3, w + 6, h + 6, 3, K('#fffaf0')); box(c, x, y, w, h, 2, lit ? '#ffd77a' : K('#7fa6c4'));
+  line(c, [[x + w / 2, y], [x + w / 2, y + h]], K('#fffaf0'), 3); line(c, [[x, y + h * .45], [x + w, y + h * .45]], K('#fffaf0'), 3);
+  if (lit) glow(c, x + w / 2, y + h / 2, w * 2, '255,205,110', .28);
+}
+function house(c, x, y, w, h, o) {
+  const L = x - w / 2, R = x + w / 2, gh = w * .32, e = w * .1;
+  poly(c, [[L, y], [L, y - h], [x, y - h - gh], [R, y - h], [R, y]], K(o.wall || '#f6ead7'));
+  if (o.wood) { poly(c, [[L, y - h * .52], [L, y - h], [x, y - h - gh], [R, y - h], [R, y - h * .52]], K('#a8754c')); for (let i = 1; i < 9; i++) line(c, [[L + w * i / 9, y - h * .53], [L + w * i / 9, y - h - gh * (1 - abs(i / 9 - .5) * 2) + 4]], K('#8f6140'), 2); }
+  const ww = w * .13, wh = h * .2, sh = o.shutter || '#5b8a5a';
+  for (const k of [-.27, .27]) { window_(c, x + k * w - ww / 2, y - h * .88, ww, wh, o.lit, sh); window_(c, x + k * w - ww / 2, y - h * .38, ww, wh, o.lit && k < 0, sh); }
+  box(c, x - w * .075, y - h * .38, w * .15, h * .38, 3, K('#7a4f33')); dot(c, x + w * .045, y - h * .18, 2.5, K('#ffd45e'));
+  if (o.wood) { box(c, L + 6, y - h * .6, w - 12, h * .1, 3, K('#7e5436')); if (!o.cold) for (let i = 0; i < 12; i++) dot(c, L + 14 + i * (w - 28) / 11, y - h * .61, w * .025, K(i % 2 ? '#e8546b' : '#ff9db4')); }
+  line(c, [[L - e, y - h + e * .62], [x, y - h - gh], [R + e, y - h + e * .62]], K(o.roof || '#9c4f41'), w * .055);
+  if (o.snow) line(c, [[L - e, y - h + e * .62 - w * .045], [x, y - h - gh - w * .05], [R + e, y - h + e * .62 - w * .045]], K('#fbfdff'), w * .07);
+}
+function basilica(c, x, y, s, lit) {      // stilisierte Basilika Ottobeuren
+  c.save(); c.translate(x, y); c.scale(s, s);
+  const w = K('#f4e6c8'), d = K('#dcc79f'), r = K('#a65a48'), k = K('#5f7f7a');
+  poly(c, [[-40, -120], [30, -165], [250, -165], [270, -120], [270, 0], [-40, 0]], r); box(c, -20, -112, 285, 112, 0, w);
+  for (let i = 0; i < 5; i++) { c.fillStyle = lit ? '#ffd77a' : K('#7d93a5'); c.beginPath(); c.roundRect(86 + i * 36, -92, 16, 52, [8, 8, 0, 0]); c.fill(); }
+  for (const tx of [-66, 52]) {
+    box(c, tx - 21, -235, 42, 235, 0, w); box(c, tx + 9, -235, 12, 235, 0, d); for (const yy of [-160, -80]) box(c, tx - 25, yy, 50, 6, 0, d); box(c, tx - 26, -240, 52, 8, 0, d);
+    c.fillStyle = lit ? '#ffd77a' : K('#6c7f90'); for (const yy of [-222, -142]) { c.beginPath(); c.roundRect(tx - 8, yy, 16, 36, [8, 8, 0, 0]); c.fill(); }
+    c.fillStyle = k; c.beginPath(); c.moveTo(tx - 24, -240); c.bezierCurveTo(tx - 34, -272, tx - 10, -276, tx - 7, -292); c.bezierCurveTo(tx - 13, -304, tx - 3, -308, tx, -326); c.bezierCurveTo(tx + 3, -308, tx + 13, -304, tx + 7, -292); c.bezierCurveTo(tx + 10, -276, tx + 34, -272, tx + 24, -240); c.fill();
+    line(c, [[tx, -324], [tx, -344]], K('#e2b84a'), 2.5); line(c, [[tx - 5, -337], [tx + 5, -337]], K('#e2b84a'), 2.5);
+  }
+  box(c, -45, -175, 76, 175, 0, w); poly(c, [[-49, -175], [-7, -214], [35, -175]], d); dot(c, -7, -188, 7, lit ? '#ffd77a' : K('#7d93a5')); c.fillStyle = K('#7a4f33'); c.beginPath(); c.roundRect(-19, -46, 24, 46, [12, 12, 0, 0]); c.fill();
+  c.fillStyle = lit ? '#ffd77a' : K('#7d93a5'); c.beginPath(); c.roundRect(-20, -142, 26, 62, [13, 13, 0, 0]); c.fill();
+  c.restore();
+}
+function grass(c, n, y0, y1, col, sway, seed = 0) {
+  c.strokeStyle = col; c.lineWidth = 2.6; c.lineCap = 'round'; c.beginPath();
+  for (let i = 0; i < n; i++) { const x = rnd(seed + i) * VW, y = lerp(y0, y1, rnd(seed + i + 300)), b = sway * (6 + 5 * sin(T * 2.6 + x * .012)); for (const k of [-6, 0, 6]) { c.moveTo(x + k * .4, y); c.quadraticCurveTo(x + k * .6, y - 8, x + k + b, y - 15 - rnd(i) * 6); } }
+  c.stroke();
+}
+function flowers(c, n, y0, y1, seed = 0) {
+  for (let i = 0; i < n; i++) {
+    const x = rnd(seed + i + 11) * VW, y = lerp(y0, y1, rnd(seed + i + 600)), s = lerp(.7, 1.5, (y - y0) / (y1 - y0)), b = sin(T * 1.4 + x * .02) * 3 * s;
+    line(c, [[x, y], [x + b, y - 20 * s]], K('#4f9a45'), 2.2 * s); c.fillStyle = K(['#ff8fb8', '#ffffff', '#ffd36e', '#b79cf0', '#ff7a6b'][i % 5]); c.beginPath();
+    for (let k = 0; k < 5; k++) circ(c, x + b + cos(k * TAU / 5) * 4.4 * s, y - 20 * s + sin(k * TAU / 5) * 4.4 * s, 3.5 * s); c.fill(); dot(c, x + b, y - 20 * s, 2.7 * s, K('#ffe27a'));
+  }
+}
+/** Regen; shelter = trockener Bereich unter dem Schirm */
+function rain(c, e, seed, dense, len, a, y1 = H, shelter = null, x0 = 0, x1 = VW) {
+  const n = Math.round(dense * (.35 + e.amount) * (x1 - x0) / 1600), sl = clamp(e.wind / 70, .04, .55), hgt = y1 + 60;
+  c.strokeStyle = `rgba(226,238,255,${a})`; c.lineWidth = 1 + len / 26; c.lineCap = 'round'; c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const v = 820 + 420 * rnd(seed + i + 77), y = (rnd(seed + i) * hgt + T * v) % hgt - 40, w = x1 - x0 + 160, x = x0 - 80 + (((rnd(seed + i + 31) * w - (y * sl)) % w) + w) % w, l = len * (.7 + .5 * rnd(i));
+    if (shelter && abs(x - shelter.x) < shelter.r && y + l > shelter.y) continue;
+    c.moveTo(x, y); c.lineTo(x - l * sl, y + l);
+  }
+  c.stroke();
+}
+function snowfall(c, e, seed, dense, r, a) {
+  const n = Math.round(dense * (.4 + e.amount) * VW / 1600), w = VW + 80, dr = e.wind * 1.1; c.fillStyle = `rgba(255,255,255,${a})`; c.beginPath();
+  for (let i = 0; i < n; i++) { const y = (rnd(seed + i) * (H + 40) + T * (45 + 45 * rnd(seed + i + 5)) * (.6 + r / 5)) % (H + 40) - 20, x = (((rnd(seed + i + 8) * w + sin(T * .8 + i) * 18 - T * dr) % w) + w) % w - 40; circ(c, x, y, r * (.55 + .7 * rnd(i))); }
+  c.fill();
+}
+const shadow = (c, x, y, w, a = .2) => oval(c, x, y, w, w * .16, `rgba(18,26,60,${a})`);
+/** Blitz-Taktung: weicher Verlauf statt Flackern */
+const flash = () => { if (calm.matches) return 0; const p = T % 7.5; return p < .08 ? p / .08 : p < 1 ? 1 - (p - .08) / .92 : 0; };
+
+/* =====================================================================
+   4. DAS WOLKENSCHAF  (Füße bei 0/0, ca. 180 hoch)
+   ===================================================================== */
+let hop = 0, sheepHit = null;
+function wool(c, cx, cy, rx, ry, r, n = 12) {
+  const pass = (q, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(cx, cy, rx + q, ry + q, 0, 0, TAU); for (let i = 0; i < n; i++) { const a = i / n * TAU + .2; circ(c, cx + cos(a) * rx, cy + sin(a) * ry, r * (.88 + .22 * rnd(i + 3)) + q); } c.fill(); };
+  pass(3, S('#cbb7b4')); pass(0, vgrad(c, cy - ry - r, cy + ry + r, S('#fffefa'), S('#fffaf5'), S('#e9dcd8')));
+  c.strokeStyle = S('#e3d5d0'); c.lineWidth = 2.6; c.lineCap = 'round';
+  for (const [x, y, a] of [[-.55, -.3, 0], [.3, -.5, .6], [-.1, .15, .2], [.65, .3, -.3], [-.6, .6, .4], [.15, .85, 0]]) { c.beginPath(); c.arc(cx + x * rx, cy + y * ry, r * .42, a + .2, a + PI * 1.05); c.stroke(); }
+}
+function head(c, o) {
+  const lx = (o.look ? o.look[0] : 0) * 5, ly = (o.look ? o.look[1] : 0) * 4, ear = o.ear || 0;
+  for (const k of [-1, 1]) { c.save(); c.translate(k * 25, -8); c.rotate(k * (.3 + sin(T * 1.7) * .05) + ear); oval(c, k * 14, 0, 18, 8.5, S('#4e3f47')); oval(c, k * 15, 1, 11, 4.5, S('#a97f8b')); c.restore(); }
+  if (o.back) { wool(c, 0, -6, 20, 20, 12, 10); if (typeof o.hat === 'function') o.hat(c); return; }      // Ansicht von hinten
+  oval(c, 0, 0, 29, 32, S('#6b5560')); oval(c, lx * .8, 14 + ly * .5, 19, 14.5, S('#7f6874'));
+  if (o.hat !== 'beanie') { const t = q => { c.beginPath(); circ(c, -15, -25, 11 + q); circ(c, 1, -31, 14 + q); circ(c, 17, -25, 10.5 + q); circ(c, 0, -21, 11 + q); c.fill(); }; c.fillStyle = S('#cbb7b4'); t(3); c.fillStyle = S('#fffdf8'); t(0); }
+  const blink = o.eyes === 'open' || !o.eyes ? (T % 4.3) < .13 : false, eyes = blink ? 'closed' : o.eyes || 'open';
+  for (const k of [-1, 1]) {
+    const x = k * 11.5 + lx, y = -4 + ly;
+    if (eyes === 'closed' || eyes === 'happy') { c.strokeStyle = S('#fff6ee'); c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); if (eyes === 'closed') c.arc(x, y - 1, 6, .15 * PI, .85 * PI); else c.arc(x, y + 4, 6.5, 1.15 * PI, 1.85 * PI); c.stroke(); }
+    else if (eyes !== 'glasses') { const w = eyes === 'wide'; dot(c, x, y, w ? 10 : 8.4, S('#ffffff')); dot(c, x + lx * .55, y + ly * .6, w ? 4 : 5.2, '#2b2228'); dot(c, x + lx * .55 + 1.8, y + ly * .6 - 2, 1.8, '#fff'); }
+  }
+  if (eyes === 'glasses') { line(c, [[-27, -7], [27, -7]], '#22253a', 3.5); for (const k of [-1, 1]) { box(c, k * 13 - 12, -12, 24, 18, 8, '#22253a'); line(c, [[k * 13 - 6, -2], [k * 13 - 1, -8]], 'rgba(255,255,255,.65)', 2.6); } }
+  dot(c, -4 + lx, 9 + ly, 1.8, S('#3b2f36')); dot(c, 4 + lx, 9 + ly, 1.8, S('#3b2f36'));
+  for (const k of [-1, 1]) dot(c, k * 20 + lx * .6, 8 + ly * .5, 5.5, 'rgba(255,150,180,.62)');
+  const mx = lx, my = 15 + ly;
+  if (o.mouth === 'big') { c.fillStyle = '#3b2430'; c.beginPath(); c.arc(mx, my, 8, 0, PI); c.fill(); oval(c, mx, my + 5, 4.4, 2.6, '#ff8f9f'); }
+  else if (o.mouth === 'o') oval(c, mx, my + 4, 4, 5, '#3b2430');
+  else { c.strokeStyle = '#33262d'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.arc(mx, my - 1, 6, .15 * PI, .85 * PI); c.stroke(); }
+  if (typeof o.hat === 'function') o.hat(c);
+  if (o.hat === 'beanie') {
+    c.fillStyle = S('#e8546b'); c.beginPath(); c.moveTo(-28, -14); c.bezierCurveTo(-30, -52, 30, -52, 28, -14); c.fill();
+    c.strokeStyle = S('#c93f58'); c.lineWidth = 3; for (const k of [-12, 0, 12]) { c.beginPath(); c.moveTo(k, -18); c.quadraticCurveTo(k * .9, -34, k * .5, -42); c.stroke(); }
+    box(c, -31, -22, 62, 12, 6, S('#fff1df')); dot(c, 0, -46, 8.5, S('#fff1df'));
+  }
+  if (o.hat === 'sleep') {
+    const w = sin(T * 1.1) * 3; c.fillStyle = S('#7a63d8'); c.beginPath(); c.moveTo(-25, -24); c.bezierCurveTo(-18, -66, 20, -70, 52, -34 + w); c.bezierCurveTo(38, -38, 28, -36, 25, -20); c.fill();
+    dot(c, 53, -30 + w, 8, S('#fff1df')); box(c, -30, -29, 60, 12, 6, S('#fff1df')); dot(c, 2, -46, 3, S('#ffe27a')); dot(c, 22, -42, 3, S('#ffe27a'));
+  }
+}
+function scarf(c, y, blow = 0) {
+  const k = blow < 0 ? -1 : 1; blow = abs(blow); c.save(); c.scale(k, 1);
+  const f = sin(T * (2 + blow * 5)) * (2 + blow * 4); c.strokeStyle = S('#f0a93c'); c.lineWidth = 13; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(18, y + 3); c.quadraticCurveTo(26 + blow * 26, y + 16 - blow * 8, 22 + blow * 58, y + 36 - blow * 40 + f); c.stroke(); box(c, -31, y - 7, 62, 16, 8, S('#ffc55c'));
+  c.strokeStyle = S('#e8546b'); c.lineWidth = 4; for (const k of [-18, 0, 18]) { c.beginPath(); c.moveTo(k, y - 6); c.lineTo(k + 2, y + 8); c.stroke(); }
+  c.restore();
+}
+/** o: x,y,s,dir,tilt,sq, feet[[x,y],[x,y]], armL,armR (Handziele), look, eyes, mouth, hat, scarf, boots, headTilt, behind(), mid(), top() */
+function sheep(c, o) {
+  const s = o.s || 1.3, dir = o.dir || 1, up = hop > 0 ? sin((1 - hop) * PI) * 70 : 0, q = o.sq || 0;
+  c.save(); c.translate(o.x, o.y - up); c.rotate(o.tilt || 0); c.scale(s * dir * (1 + q), s * (1 - q));
+  const m = c.getTransform(), p = m.transformPoint(new DOMPoint(0, -90)); sheepHit = { x: p.x, y: p.y, r: 110 * s * c.canvas.height / H };
+  if (o.behind) o.behind(c);
+  const feet = o.feet || [[-16, 0], [16, 0]];
+  feet.forEach(([fx, fy], i) => {
+    const hx = i ? 15 : -15; c.strokeStyle = S('#5a4a52'); c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); c.moveTo(hx, -44); c.quadraticCurveTo(lerp(hx, fx, .3), lerp(-44, fy, .6), fx, fy - 8); c.stroke();
+    if (o.boots) { c.save(); c.translate(fx, fy); box(c, -9, -27, 18, 24, 4, S('#ffc94a')); box(c, -9, -10, 24, 11, 5, S('#ffc94a')); box(c, -10, -2, 26, 4, 2, S('#d99a2b')); box(c, -10, -28, 20, 5, 2, S('#ffe08a')); c.restore(); } else box(c, fx - 7, fy - 8, 14, 9, 4, S('#3f333a'));
+    if (o.skates) { line(c, [[fx - 15, fy + 7], [fx + 15, fy + 7]], '#dfe9f2', 3.5); line(c, [[fx - 6, fy], [fx - 6, fy + 6]], '#dfe9f2', 3); line(c, [[fx + 6, fy], [fx + 6, fy + 6]], '#dfe9f2', 3); }
+  });
+  wool(c, 0, -74, 34, 26, 18);
+  if (o.scarf) scarf(c, -104, o.blow || 0);
+  c.save(); c.translate((o.look ? o.look[0] : 0) * 3, -134 + (o.headY || 0)); c.rotate(o.headTilt || 0); head(c, o); c.restore();
+  if (o.mid) o.mid(c);
+  [[-1, o.armL], [1, o.armR]].forEach(([k, a]) => {
+    if (a === null) return; const t = a || [k * 50, -58 + sin(T * 1.6) * 1.5], sx = k * 37, sy = -88;
+    c.strokeStyle = S('#5a4a52'); c.lineWidth = 11.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo((sx + t[0]) / 2 + k * 8, (sy + t[1]) / 2 + 8, t[0], t[1]); c.stroke(); dot(c, t[0], t[1], 7.4, S('#3f333a'));
+  });
+  if (o.top) o.top(c);
+  c.restore();
+}
+const winter = (e, o = {}) => e.cold ? Object.assign({ hat: 'beanie', scarf: true }, o) : o;
+
+/* =====================================================================
+   5. SZENEN
+   ===================================================================== */
+/** Fenster mit Blick aufs Gewitter, inklusive Vorhängen */
+function stormWindow(c, e, f, wx, wy, ww, wh, curtain, fold) {
+    // Blick aus dem Fenster
+    c.save(); c.beginPath(); c.rect(wx, wy, ww, wh); c.clip(); c.fillStyle = vgrad(c, wy, wy + wh, e.phase === 'nacht' ? '#171b38' : '#363f61', e.phase === 'nacht' ? '#343a60' : '#7b84a3'); c.fillRect(wx, wy, ww, wh);
+    if (f > 0) { c.fillStyle = `rgba(205,212,255,${f * .5})`; c.fillRect(wx, wy, ww, wh); }
+    c.save(); c.translate(wx, 60); for (let i = 0; i < 5; i++) cloud(c, (i * 170 + T * 14) % (ww + 320) - 160, 90 + rnd(i) * 60, 330, '#545d80', '#2e3553'); c.restore();
+    if (f > .05) { const k = floor(T / 7.5); let x = wx + ww * (.25 + .5 * rnd(k)), y = 215; const pts = [[x, y]]; for (let i = 0; i < 7; i++) { x += (rnd(k * 9 + i) - .5) * 58; y += 31; pts.push([x, y]); } c.globalAlpha = f; line(c, pts, 'rgba(255,240,170,.45)', 14); line(c, pts, '#fffbe0', 4.5); line(c, [pts[3], [pts[3][0] + 34, pts[3][1] + 38], [pts[3][0] + 28, pts[3][1] + 72]], '#fffbe0', 3); c.globalAlpha = 1; }
+    c.fillStyle = f > .3 ? '#3c4a52' : '#273440'; c.beginPath(); c.moveTo(wx, 520); for (let i = 0; i <= 12; i++) c.lineTo(wx + ww * i / 12, 446 + sin(i * .7) * 13); c.lineTo(wx + ww, 520); c.fill();
+    const save = [tints, cache]; tints = [[hex('#1c2540'), .72]]; cache = caches.stube = caches.stube || new Map(); basilica(c, wx + ww * .58, 456, .42, true); for (let i = 0; i < 5; i++) fir(c, wx + 24 + i * ww * .075, 470, 85 + 30 * rnd(i), '#22322f', '#1c2a28', false, sin(T * 3 + i) * 3); [tints, cache] = save;
+    rain(c, { amount: max(.6, e.amount), wind: 30 }, 3, 620, 24, .4, 540, null, wx, wx + ww);
+    for (let i = 0; i < 12; i++) { const y = (rnd(i) * wh + T * (18 + 34 * rnd(i + 5))) % wh; oval(c, wx + rnd(i + 20) * ww, wy + y, 2.6, 6, 'rgba(220,232,255,.5)'); } c.restore();
+    c.strokeStyle = '#c98d5c'; c.lineWidth = 17; c.lineJoin = 'miter'; c.strokeRect(wx, wy, ww, wh); c.lineWidth = 9; c.beginPath(); c.moveTo(wx + ww / 2, wy); c.lineTo(wx + ww / 2, wy + wh); c.moveTo(wx, wy + 135); c.lineTo(wx + ww, wy + 135); c.stroke(); box(c, wx - 28, wy + wh, ww + 56, 20, 6, '#d9a06d');
+    line(c, [[wx - 74, 92], [wx + ww + 74, 92]], '#e2b84a', 8); for (const k of [0, 1]) { const X = k ? wx + ww + 62 : wx - 62, d = k ? -1 : 1; c.fillStyle = curtain; c.beginPath(); c.moveTo(X, 94); c.lineTo(X + d * 122, 94); c.quadraticCurveTo(X + d * 98, 270, X + d * 26, 352); c.quadraticCurveTo(X + d * 42, 440, X + d * 50, 530); c.lineTo(X, 530); c.fill(); c.strokeStyle = fold; c.lineWidth = 4; for (const q of [28, 62]) { c.beginPath(); c.moveTo(X + d * q, 98); c.quadraticCurveTo(X + d * q, 250, X + d * 15, 345); c.stroke(); } box(c, min(X, X + d * 40), 344, 40, 13, 6, '#ffd45e'); }
+}
+const meadow = e => e.cold ? ['#a9b27c', '#8a9a66', '#77895a'] : ['#9bd77f', '#7cc56a', '#5eae58'];
+function panorama(c, e) {      // Alpen und Hügelkette, von mehreren Orten aus zu sehen
+  alps(c, 520, 190, 3, K('#8fa6cf'), K('#7b92bf'), K('#ffffff')); const m = meadow(e);
+  hill(c, 520, 20, 1.2, K('#86ad8c'), K('#7ba37c')); for (let i = 0; i < 26; i++) { const x = rnd(i + 5) * VW; fir(c, x, hy(x, 520, 20, 1.2) + 8, 34 + 22 * rnd(i), K('#53806a'), K('#48745f')); }
+  return m;
+}
+const SCENES = {
+  wiese(c, e) {
+    sky(c, e, 'klar'); skyLight(c, e, VW * .86, 150, 58); clouds(c, 3, 110, 260, 150, 5, 'rgba(255,255,255,.95)', 'rgba(225,240,255,.9)', .8);
+    const m = panorama(c, e), x = VW * .69; hill(c, 575, 22, 2.6, K(m[0]), K(m[1])); basilica(c, VW * .5, hy(VW * .5, 575, 22, 2.6) + 6, .36, e.phase !== 'tag');
+    tree(c, VW * .93, 640, 250, e.cold, 4, sin(T) * .8); hill(c, 635, 14, 4.1, K(m[1]), K(m[2])); grass(c, 90, 660, 880, K(m[2]), .4);
+    if (!e.cold) { flowers(c, 60, 665, 890); for (let i = 0; i < 3; i++) { const bx = VW * (.52 + i * .16) + sin(T * .5 + i * 2) * 90, by = 560 + sin(T * 1.3 + i) * 40, f = abs(sin(T * 9 + i)); c.save(); c.translate(bx, by); c.rotate(.3 * sin(T + i)); for (const k of [-1, 1]) { oval(c, k * 8 * f, -4, 9 * f + 1, 9, ['#ffb14a', '#8fc9ff', '#ff9db4'][i]); oval(c, k * 6 * f, 6, 6 * f + 1, 6, ['#ffd08a', '#c3e2ff', '#ffc7d5'][i]); } line(c, [[0, -7], [0, 8]], '#4e3f47', 2.6); c.restore(); } }
+    shadow(c, x + 20, 706, 190);
+    // Liegestuhl
+    line(c, [[x - 60, 702], [x + 150, 520]], K('#a8754c'), 10); line(c, [[x + 125, 702], [x - 15, 645]], K('#8f6140'), 10); line(c, [[x + 60, 702], [x + 105, 560]], K('#8f6140'), 9);
+    c.strokeStyle = K('#fff4e2'); c.lineWidth = 26; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 48, 676); c.quadraticCurveTo(x + 40, 660, x + 150, 514); c.stroke(); c.strokeStyle = K('#ff7f7f'); c.lineWidth = 9; c.beginPath(); c.moveTo(x - 48, 676); c.quadraticCurveTo(x + 40, 660, x + 150, 514); c.stroke();
+    const w = sin(T * 2.2) * 5;
+    sheep(c, winter(e, { x: x - 54, y: 668, s: 1.3, tilt: .92, feet: [[-18 + w, -4], [16 - w * .6, 2]], eyes: 'glasses', mouth: 'smile', headTilt: -.4 + sin(T * .8) * .05, armL: [-40, -118 + sin(T * .9) * 3], armR: [44, -50],
+      top: c => { c.save(); c.translate(-46, -126 + sin(T * .9) * 3); c.rotate(-.92); line(c, [[4, -20], [13, -44]], '#ff7f7f', 3.5); poly(c, [[-13, -26], [13, -26], [9, 10], [-9, 10]], 'rgba(255,255,255,.55)'); poly(c, [[-11.5, -16], [11.5, -16], [9, 9], [-9, 9]], '#ffb347'); dot(c, -12, -27, 7.5, '#ffe27a'); c.restore(); } }));
+  },
+
+  nacht(c, e) {
+    sky(c, e, 'klar'); stars(c, 170);
+    const sp = T % 9; if (sp < .9) { const a = sin(sp / .9 * PI), k = floor(T / 9), sx = VW * (.5 + .35 * rnd(k)) - sp * 330, sy = 90 + 130 * rnd(k + 4) + sp * 150; const l = c.createLinearGradient(sx, sy, sx + 130, sy - 59); l.addColorStop(0, `rgba(255,255,255,${a})`); l.addColorStop(1, 'rgba(255,255,255,0)'); line(c, [[sx, sy], [sx + 130, sy - 59]], l, 3.5); }
+    moon(c, VW * .84, 160, 54); const m = panorama(c, e); hill(c, 580, 24, 2.2, K(m[0]), K(m[1])); basilica(c, VW * .5, hy(VW * .5, 580, 24, 2.2) + 6, .4, true);
+    for (const [k, w] of [[.58, 58], [.62, 48], [.44, 52], [.78, 54]]) house(c, VW * k, hy(VW * k, 580, 24, 2.2) + 10, w, w * .62, { lit: true });
+    hill(c, 640, 26, 5.3, K(m[1]), K(m[2])); tree(c, VW * .9, 665, 290, e.cold, 8, sin(T * .7) * .6); grass(c, 80, 665, 880, K(m[2]), .25);
+    if (!e.cold) for (let i = 0; i < 14; i++) { const a = max(0, sin(T * 1.2 + i * 1.7)); glow(c, VW * (.45 + .5 * rnd(i)) + sin(T * .4 + i) * 40, 600 + 90 * rnd(i + 3) + cos(T * .6 + i) * 18, 13, '220,255,130', a); }
+    // schlafendes Schaf, zusammengerollt
+    const x = VW * .7, y = 700, b = sin(T * 1.4) * .018, up = hop > 0 ? sin((1 - hop) * PI) * 60 : 0; shadow(c, x, y, 130, .35);
+    c.save(); c.translate(x, y - up); c.scale(1.45 * (1 - b), 1.45 * (1 + b)); const p = c.getTransform().transformPoint(new DOMPoint(0, -40)); sheepHit = { x: p.x, y: p.y, r: 130 * c.canvas.height / H };
+    wool(c, 8, -40, 52, 22, 18, 15); for (const k of [-20, 34]) box(c, k, -9, 25, 10, 5, S('#3f333a'));
+    c.save(); c.translate(-46, -46); c.rotate(-.2); if (e.cold) scarf(c, 32); head(c, { eyes: hop > 0 ? 'wide' : 'closed', mouth: hop > 0 ? 'o' : 'smile', hat: 'sleep' }); c.restore(); c.restore();
+    for (let i = 0; i < 3; i++) { const f = (T * .28 + i / 3) % 1; c.globalAlpha = sin(f * PI); c.fillStyle = '#dcd6ff'; c.font = `800 ${20 + f * 26}px ui-rounded, system-ui, sans-serif`; c.fillText('z', x - 100 - f * 40 + sin(f * 6) * 12, y - 150 - f * 120); } c.globalAlpha = 1;
+  },
+
+  leicht(c, e) {
+    const n = e.phase === 'nacht', a = n ? 'rgba(120,130,180,.9)' : e.phase === 'tag' ? '#ffffff' : '#ffd9c9', b = n ? 'rgba(70,80,135,.9)' : e.phase === 'tag' ? '#d5e6f5' : '#c78fa3', W = 535;
+    sky(c, e, 'klar'); if (n) stars(c, 90); skyLight(c, e, VW * .8, 150, 54); clouds(c, 5, 110, 300, 260, 9, a, b, .95);
+    alps(c, W - 20, 270, 21, K('#8ba3cc'), K('#748cb9'), K('#ffffff')); hill(c, W - 28, 14, .4, K('#5f9673'), K('#4f8565'));
+    for (let i = 0; i < 40; i++) { const x = rnd(i + 60) * VW; fir(c, x, W + 2, 50 + 60 * rnd(i + 2), K('#4b8068'), K('#3f7059'), false, sin(T + i) * .5); }
+    // See mit Spiegelung
+    c.fillStyle = vgrad(c, W, H, K('#8fd0e6'), K('#4d9cc6'), K('#2f74a6')); c.fillRect(0, W, VW, H - W);
+    c.save(); c.globalAlpha = .22; c.beginPath(); c.rect(0, W, VW, 230); c.clip(); c.translate(0, W * 2 - 4); c.scale(1, -1); alps(c, W - 20, 200, 21, K('#6d88b5'), K('#5f7aa8'), K('#ffffff')); c.restore();
+    c.lineCap = 'round'; for (let i = 0; i < 60; i++) { const y = W + 14 + rnd(i + 3) ** 1.4 * 340, k = (y - W) / 340, l = (20 + 60 * rnd(i)) * (.5 + k), x = rnd(i + 90) * VW + sin(T * .7 + i) * 14; line(c, [[x, y], [x + l * (.7 + .3 * sin(T + i)), y]], `rgba(255,255,255,${n ? .13 : .32})`, 1.5 + k * 2); }
+    const x = VW * .69, r = sin(T * 1.1), y = 690 + r * 5, fx = x - 230, fy = 700; // Schwimmer
+    for (let i = 0; i < 3; i++) { const q = (T * .4 + i / 3) % 1; c.strokeStyle = `rgba(255,255,255,${.45 * (1 - q)})`; c.lineWidth = 2; c.beginPath(); c.ellipse(fx, fy + 4, 8 + q * 46, 2 + q * 11, 0, 0, TAU); c.stroke(); }
+    const j = (T % 11) / 1.1; if (j < 1) { c.save(); c.translate(fx + 330 + j * 90, 668 - sin(j * PI) * 90); c.rotate(-1 + j * 2.1); oval(c, 0, 0, 21, 9, S('#ff9b62')); poly(c, [[-17, 0], [-33, -10], [-31, 10]], S('#ff8447')); dot(c, 11, -2, 2.4, '#2b2228'); c.restore(); }
+    sheep(c, winter(e, { x: x + 14, y: y + 14, s: 1.28, tilt: r * .02, look: [-1, .35 + .2 * sin(T * .6)], headTilt: -.05, armL: [-56, -84 + r * 2], armR: [-30, -66],
+      top: c => { c.strokeStyle = K('#8f6140'); c.lineWidth = 5; c.beginPath(); c.moveTo(-26, -60); c.quadraticCurveTo(-110, -130, -178, -152 + r * 3); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-178, -152 + r * 3); c.quadraticCurveTo(-184, -60, (fx - x - 14) / 1.28, -8); c.stroke(); } }));
+    dot(c, fx, fy + r * 3, 8, '#fff'); c.fillStyle = '#e8546b'; c.beginPath(); c.arc(fx, fy + r * 3, 8, PI, TAU); c.fill();
+    c.save(); c.translate(x, y); c.rotate(r * .02); oval(c, 0, 42, 185, 13, 'rgba(18,40,80,.25)');
+    c.fillStyle = vgrad(c, -34, 42, K('#c98a55'), K('#9a6238')); c.beginPath(); c.moveTo(-170, -38); c.quadraticCurveTo(0, -4, 170, -38); c.quadraticCurveTo(150, 40, 90, 42); c.lineTo(-90, 42); c.quadraticCurveTo(-150, 40, -170, -38); c.fill();
+    c.strokeStyle = K('#e8b27a'); c.lineWidth = 9; c.beginPath(); c.moveTo(-170, -38); c.quadraticCurveTo(0, -4, 170, -38); c.stroke(); c.strokeStyle = K('#845230'); c.lineWidth = 3; c.beginPath(); c.moveTo(-152, -4); c.quadraticCurveTo(0, 22, 152, -4); c.stroke();
+    line(c, [[70, -48], [150, 48]], K('#e0b483'), 7); oval(c, 156, 56, 11, 24, K('#e0b483'), -.7); c.restore();
+  },
+
+  bedeckt(c, e) {
+    sky(c, e, 'grau'); const n = e.phase === 'nacht', q = n ? ['rgba(72,82,115,1)', 'rgba(48,57,87,1)'] : e.phase === 'tag' ? ['#eef2f5', '#b4c2cf'] : ['#c5b0b8', '#87809c'];
+    clouds(c, 7, 60, 170, 470, 6, q[0], q[1], .75, 30); clouds(c, 6, 190, 330, 330, 11, q[0], q[1], .9, 60);
+    // eine Wolke in Schafform zieht vorbei
+    const sx = (T * 22 + VW * .55) % (VW + 500) - 250, sy = 225; c.save(); c.translate(sx, sy); c.fillStyle = q[0]; c.beginPath(); for (const [x, y, r] of [[-60, 0, 38], [-20, -18, 42], [28, -14, 40], [60, 6, 34], [0, 16, 46], [100, -30, 27], [92, -52, 15], [-98, -6, 13]]) circ(c, x, y, r); for (const x of [-52, -26, 26, 52]) c.roundRect(x - 7, 30, 14, 46, 7); c.fill(); oval(c, 82, -32, 13, 6, q[1], .7); c.restore();
+    const m = panorama(c, e); hill(c, 570, 18, 3.2, K(m[0]), K(m[1])); const lit = e.phase !== 'tag';
+    const hx = VW * .87, by = 634; box(c, hx - 330, by - 118, 190, 118, 3, K('#a34f43')); poly(c, [[hx - 346, by - 114], [hx - 312, by - 178], [hx - 158, by - 178], [hx - 124, by - 114]], K('#6d5a58')); box(c, hx - 268, by - 82, 66, 82, 3, K('#7d382f')); line(c, [[hx - 266, by - 80], [hx - 204, by - 2]], K('#f0dfc8'), 4); line(c, [[hx - 204, by - 80], [hx - 266, by - 2]], K('#f0dfc8'), 4);
+    house(c, hx, by + 6, 230, 165, { wood: true, lit, cold: e.cold }); hill(c, 634, 10, 1.1, K(m[1]), K(m[2]));
+    // Herde
+    for (let i = 0; i < 3; i++) { const x = VW * (.47 + i * .055), y = 640 + i * 9, d = abs(sin(T * .8 + i * 2)) * 5; for (const k of [-9, -3, 6, 11]) box(c, x + k, y - 9, 4, 11, 1, S('#5a4a52')); wool(c, x, y - 18, 13, 6, 8, 9); oval(c, x - 21, y - 17 + d, 7, 8, S('#6b5560')); }
+    grass(c, 90, 665, 880, K(m[2]), .5); const x = VW * .67; shadow(c, x, 690, 80);
+    const chew = sin(T * 5) * .05; sheep(c, winter(e, { x, y: 688, s: 1.38, look: [.7 * sin(T * .35), -.9], headTilt: .1 * sin(T * .35), headY: 3, armL: [-46, -78], armR: [46, -78],
+      mid: c => { c.save(); c.translate(3 + 3.5 * sin(T * .35), -118); c.rotate(-.25 + chew); line(c, [[0, 0], [34, 5]], K('#8bbf5a'), 3); oval(c, 38, 5, 8, 3.5, K('#d9c46a'), .1); c.restore(); } }));
+    const fy = 688 - 74 * 1.38 + 10; for (const yy of [fy, fy + 48]) box(c, VW * .49, yy, VW * .305, 15, 6, K('#b98a5e')); for (let i = 0; i < 5; i++) box(c, VW * .5 + i * VW * .067, fy - 26, 17, 122, 6, K('#9c6f47'));
+    for (const k of [-46, 46]) oval(c, x + k * 1.38, fy + 2, 13, 10, S('#3f333a'));
+  },
+
+  nebel(c, e) {
+    const n = e.phase === 'nacht', base = n ? [50, 60, 90] : e.phase === 'tag' ? [205, 214, 214] : [172, 158, 166], fog = a => `rgba(${base.join()},${a})`;
+    c.fillStyle = vgrad(c, 0, 640, n ? '#1b2340' : e.phase === 'tag' ? '#aab8bd' : '#6f6b86', fog(1)); c.fillRect(0, 0, VW, H);
+    const layer = (cnt, y, h, sp, col, dk, seed) => { const w = VW + 400; for (let i = 0; i < cnt; i++) { const x = (((i / cnt + rnd(seed + i) * .06) * w - T * sp) % w + w) % w - 200; fir(c, x, y + rnd(seed + i + 4) * 14, h * (.75 + .5 * rnd(seed + i + 1)), col, dk, false, sin(T * .6 + i) * .4); } };
+    const mist = (y, a, sp) => { for (let i = 0; i < 5; i++) { const w = 760, s = VW + w, x = ((i * s / 5 + T * sp) % s + s) % s - w / 2; const l = c.createRadialGradient(0, 0, 0, 0, 0, 1); l.addColorStop(0, fog(a)); l.addColorStop(1, fog(0)); c.save(); c.translate(x, y + sin(T * .3 + i) * 12); c.scale(w / 1.6, 85); c.fillStyle = l; c.fillRect(-1, -1, 2, 2); c.restore(); } };
+    layer(15, 560, 330, 5, K('#a3b8b3'), K('#9ab0ab'), 10); c.fillStyle = fog(.45); c.fillRect(0, 0, VW, H); mist(500, .8, 14);
+    layer(11, 610, 440, 12, K('#7f9f95'), K('#74958b'), 40); c.fillStyle = fog(.36); c.fillRect(0, 0, VW, H); mist(560, .85, -18);
+    c.fillStyle = vgrad(c, 600, H, K('#8f9d7a'), K('#5f7358')); c.fillRect(0, 622, VW, H); layer(6, 645, 540, 26, K('#4f7a6b'), K('#456e60'), 80); mist(600, .8, 24);
+    // Baum mit Eule: zieht wie der Weg vorbei, denn das Schaf läuft
+    const os = VW + 340, ox = ((VW * .9 + 170 - T * 54) % os + os) % os - 170; c.fillStyle = K('#5b4a40'); c.beginPath(); c.moveTo(ox - 20, 0); c.quadraticCurveTo(ox - 22, 500, ox - 62, 678); c.quadraticCurveTo(ox, 655, ox + 66, 680); c.quadraticCurveTo(ox + 24, 500, ox + 24, 0); c.fill(); line(c, [[ox + 6, 190], [ox + 120, 120], [ox + 160, 128]], K('#5b4a40'), 11); line(c, [[ox, 110], [ox - 110, 40]], K('#5b4a40'), 10); for (const [q, w] of [[90, 26], [240, 34], [420, 30], [540, 40]]) line(c, [[ox - 6, q], [ox - 9, q + w]], K('#4a3b33'), 4); line(c, [[ox, 330], [ox - 120, 312]], K('#5b4a40'), 13); oval(c, ox - 76, 282, 21, 29, K('#7d6350')); const bl = (T % 5) < .18; for (const k of [-9, 9]) { if (bl) line(c, [[ox - 81 + k, 272], [ox - 71 + k, 272]], '#ffe27a', 3); else { dot(c, ox - 76 + k, 272, 8, '#ffe27a'); dot(c, ox - 76 + k + sin(T * .4) * 2, 272, 3.6, '#2b2228'); } } poly(c, [[ox - 79, 279], [ox - 73, 279], [ox - 76, 287]], '#e8973c');
+    c.fillStyle = K('#c4b48f'); c.beginPath(); c.moveTo(0, 690); c.quadraticCurveTo(VW * .5, 672, VW, 684); c.lineTo(VW, 790); c.lineTo(0, 800); c.fill();
+    c.fillStyle = K('#a99a78'); for (let i = 0; i < 26; i++) { const w = VW + 60, x = ((rnd(i + 2) * w - T * 62) % w + w) % w - 30; c.beginPath(); c.ellipse(x, 700 + rnd(i + 9) * 70, 9, 4, 0, 0, TAU); c.fill(); }
+    const x = VW * .67, w = T * 5, bob = abs(cos(w)) * 5; shadow(c, x, 706, 76);
+    glow(c, x + 92, 592, n ? 330 : 240, '255,205,110', n ? .55 : .5);
+    sheep(c, winter(e, { x, y: 704 - bob, s: 1.32, tilt: .03, look: [.8, 0], feet: [[-13 + sin(w) * 15, -max(0, cos(w)) * 13], [13 - sin(w) * 15, -max(0, -cos(w)) * 13]], armL: [-48 + sin(w) * 8, -58], armR: [64, -100],
+      scarf: true, top: c => { c.save(); c.translate(64, -98); c.rotate(sin(w) * .1); line(c, [[0, 0], [0, 10]], '#4a4250', 3); box(c, -13, 10, 26, 6, 3, '#4a4250'); box(c, -11, 16, 22, 28, 4, '#ffe08a'); oval(c, 0, 31, 4.5, 8 + sin(T * 11), '#ff9a3c'); box(c, -13, 43, 26, 6, 3, '#4a4250'); for (const k of [-11, 11]) line(c, [[k, 16], [k, 43]], '#4a4250', 2.5); c.restore(); } }));
+    glow(c, x + 86, 610, 90, '255,215,130', .5); mist(735, .75, 34); mist(650, .3, -26);
+  },
+
+  regen(c, e) {
+    sky(c, e, 'grau'); const n = e.phase === 'nacht', q = n ? ['#465070', '#2c3452'] : e.phase === 'tag' ? ['#c3cedb', '#8296ad'] : ['#a496aa', '#6b6a88'];
+    clouds(c, 8, 60, 170, 500, 9, q[0], q[1], .9, 12); hill(c, 540, 22, 2, K('#8fae8c'), K('#7c9d7c')); basilica(c, VW * .53, 590, .92, true); rain(c, e, 1, 170, 15, .3);
+    const y = 632; [[.40, 170, 150, '#f3dcb8', '#5b7fa3'], [.70, 190, 170, '#f0c9b0', '#5b8a5a'], [.845, 215, 178, '#f8efdc', '#a34f43'], [.985, 190, 160, '#dbe6d2', '#5b7fa3'], [.24, 190, 160, '#f8efdc', '#5b8a5a'], [.08, 200, 165, '#f0c9b0', '#a34f43']].forEach(([k, w, h, wall, sh], i) => house(c, VW * k, y, w, h, { wall, shutter: sh, wood: i === 2, lit: true, cold: e.cold }));
+    c.fillStyle = vgrad(c, 626, H, K('#a9b0ba'), K('#7a8494')); c.fillRect(0, 630, VW, H); c.strokeStyle = K('#8f98a5'); c.lineWidth = 2.5;
+    for (let r = 0; r < 9; r++) { const yy = 644 + r * r * 2.6 + r * 9; for (let i = 0; i < VW / 62 + 1; i++) { c.beginPath(); c.ellipse(i * 62 + (r % 2) * 31, yy, 27, 5 + r, 0, PI, TAU); c.stroke(); } }
+    // Laterne
+    const lx = VW * .575; box(c, lx - 5, 430, 10, 236, 4, K('#444c60')); box(c, lx - 15, 656, 30, 12, 4, K('#444c60')); glow(c, lx, 414, 120, '255,215,130', .55); box(c, lx - 14, 396, 28, 36, 5, '#ffe6a0'); poly(c, [[lx - 20, 398], [lx, 378], [lx + 20, 398]], K('#444c60'));
+    const x = VW * .705, pud = (px, py, w) => { oval(c, px, py, w, w * .17, n ? '#33406a' : '#8fa9c6'); oval(c, px - w * .2, py - w * .03, w * .5, w * .06, 'rgba(255,255,255,.25)'); for (let i = 0; i < 4; i++) { const f = (T * 1.1 + i * .27 + px) % 1; c.strokeStyle = `rgba(255,255,255,${.6 * (1 - f)})`; c.lineWidth = 1.8; c.beginPath(); c.ellipse(px + (rnd(i + floor(T * 1.1 + i * .27 + px)) - .5) * w * 1.3, py, 4 + f * 22, 1 + f * 4.5, 0, 0, TAU); c.stroke(); } };
+    pud(x, 696, 165); pud(VW * .9, 672, 80); pud(VW * .47, 684, 95);
+    const P = 1.5, p = (T % P) / P, air = clamp((p - .2) / .62, 0, 1), h = sin(air * PI) * 92, sq = p < .2 ? sin(p / .2 * PI) * .1 : p > .9 ? .05 : 0;
+    const sp = p < .5 ? p / .5 : 1; if (sp < 1) for (let i = 0; i < 16; i++) { const a = -PI * (.08 + .84 * i / 15), v = 130 + 90 * rnd(i), px = x + cos(a) * v * sp * 1.25, py = 696 + sin(a) * v * sp + 190 * sp * sp; if (py < 712) oval(c, px, py, 5 * (1 - sp * .5), 8 * (1 - sp * .5), 'rgba(214,232,252,.92)'); }
+    oval(c, x, 698, 62 - h * .2, 9, 'rgba(18,26,60,.25)');
+    const S0 = 1.3, uy = 696 - h - 222 * S0;
+    sheep(c, { x, y: 696 - h, s: S0, sq, boots: true, scarf: e.cold, tilt: sin(T * 2.1) * .03, eyes: h > 40 ? 'happy' : 'open', mouth: h > 25 ? 'big' : 'smile', feet: [[-17 - h * .06, -h * .1], [17 + h * .06, -h * .05]], armL: [-54, -72 - h * .5], armR: [47, -106],
+      mid: c => { line(c, [[47, -92], [16, -238]], '#5a4a52', 5); c.save(); c.translate(17, -204); c.rotate(-.13); const R = 98; for (let i = 0; i < 6; i++) { const a = -R + i * R / 3, b = a + R / 3; c.fillStyle = S(i % 2 ? '#fff4e2' : '#e8546b'); c.beginPath(); c.moveTo(0, -62); c.quadraticCurveTo(a * .95, -52, a, 0); c.quadraticCurveTo((a + b) / 2, -13, b, 0); c.quadraticCurveTo(b * .95, -52, 0, -62); c.fill(); } line(c, [[0, -62], [0, -73]], '#5a4a52', 5); c.restore(); } });
+    for (let i = 0; i < 9; i++) { const f = (T * 2.4 + rnd(i)) % 1, bx = x + 22 + (rnd(i + floor(T * 2.4 + rnd(i))) - .5) * 210; c.globalAlpha = 1 - f; dot(c, bx + (rnd(i) - .5) * 40 * f, uy - 46 + abs(bx - x - 22) * .3 - sin(f * PI) * 18, 2.4, '#e4f0ff'); } c.globalAlpha = 1;
+    rain(c, e, 500, 230, 30, .5, H, { x: x + 20, r: 128, y: uy - 20 });
+  },
+
+  schnee(c, e) {
+    sky(c, e, 'hell'); const n = e.phase === 'nacht', q = n ? ['#5a6588', '#3d476b'] : e.phase === 'tag' ? ['#f5f8fa', '#cad7e3'] : ['#d5c2cb', '#9a93b0'];
+    clouds(c, 7, 50, 170, 480, 5, q[0], q[1], .8, 90); alps(c, 530, 210, 9, K('#b3c4dc'), K('#a2b5d0'), K('#ffffff')); hill(c, 540, 24, 1, K('#e9f1f8'), K('#d8e4ef')); snowfall(c, e, 1, 150, 2.2, .75);
+    for (let i = 0; i < 18; i++) { const x = rnd(i + 33) * VW; fir(c, x, hy(x, 545, 24, 1) + 16, 90 + 70 * rnd(i), K('#5f8a78'), K('#527b6a'), true, sin(T + i) * .3); }
+    hill(c, 605, 20, 3.6, K('#f7fbff'), K('#dde8f3')); const hx = VW * .87, by = 650;
+    for (let i = 0; i < 6; i++) { const f = (T * .13 + i / 6) % 1; c.globalAlpha = .55 * (1 - f); dot(c, hx + 62 + sin(f * 5 + i) * 14 - f * e.wind * 2.2, by - 265 - f * 150, 11 + f * 30, K('#e6ebf2')); } c.globalAlpha = 1;
+    box(c, hx + 48, by - 258, 28, 60, 3, K('#8a6a5c')); box(c, hx + 44, by - 264, 36, 11, 5, K('#ffffff')); house(c, hx, by, 260, 160, { wood: true, wall: '#e6d2b5', lit: true, snow: true, cold: true, roof: '#7a5140' });
+    fir(c, VW * .985, 680, 300, K('#4f7d6b'), K('#43705e'), true, sin(T * .8) * .5); fir(c, VW * .5, 655, 200, K('#4f7d6b'), K('#43705e'), true, sin(T * .7) * .5); hill(c, 655, 12, 5, K('#ffffff'), K('#d3e0ee')); snowfall(c, e, 300, 120, 3.6, .85);
+    // Schneemann verliert immer wieder seine Karottennase
+    const x = VW * .705, y = 706, mx = x - 178, p = (T % 11) / 11, hit = step(.7, .72, p) * (1 - step(.95, 1, p));
+    shadow(c, mx, y, 90, .16); const ball = (bx, yy, r) => { const l = c.createRadialGradient(bx - r * .35, yy - r * .4, r * .1, bx, yy, r); l.addColorStop(0, S('#ffffff')); l.addColorStop(1, S('#cfddec')); dot(c, bx, yy, r, l); };
+    ball(mx, y - 60, 68); line(c, [[mx - 38, y - 150], [mx - 92, y - 188 + sin(T * 2) * 3]], K('#7a5a45'), 6); line(c, [[mx - 74, y - 176], [mx - 84, y - 204]], K('#7a5a45'), 4); ball(mx, y - 146, 47); const hY = y - 214; ball(mx, hY, 35);
+    for (const k of [-160, -140, -120]) dot(c, mx + 6, y + k, 4.5, '#3b3440'); box(c, mx - 32, y - 188, 64, 14, 7, S('#5b9bd8')); box(c, mx - 26, y - 186, 15, 46, 6, S('#5b9bd8'));
+    for (const k of [-6, 18]) dot(c, mx + k, hY - 8, 4.6, '#3b3440'); for (let i = 0; i < 5; i++) dot(c, mx - 6 + i * 6, hY + 15 + (hit ? -1 : 1) * sin(i / 4 * PI) * 5, 2.3, '#3b3440');
+    box(c, mx - 34, hY - 36, 68, 9, 4, '#3d3a52'); box(c, mx - 22, hY - 74, 44, 41, 5, '#3d3a52'); box(c, mx - 22, hY - 46, 44, 9, 0, '#e8546b');
+    const carrot = (c, cx, cy, a, k = 1) => { c.save(); c.translate(cx, cy); c.rotate(a); c.scale(k, k); poly(c, [[0, -7], [36, 0], [0, 7]], '#ff8d3a'); dot(c, 0, 0, 7, '#ff8d3a'); c.restore(); };
+    const s = 1.35, sheepX = x - 18 * (step(.16, .3, p) - step(.42, .48, p)) - 22 * (step(.86, .92, p) - step(.97, 1, p)), loc = (wx, wy) => [(wx - sheepX) / s, (wy - y) / s], nose = loc(mx + 46, hY + 2), chest = [-52, -92], ground = [-58, -14];
+    let hand = chest, o = {}, cheer = p > .42 && p < .7;
+    if (p < .16) hand = chest; else if (p < .42) { const t = step(.16, .32, p); hand = [lerp(chest[0], nose[0], t), lerp(chest[1], nose[1], t)]; } else if (p >= .84) { const t = step(.84, .91, p) - step(.95, 1, p); hand = [lerp(chest[0], ground[0], t), lerp(chest[1], ground[1], t)]; }
+    if (p >= .34 && p < .7) carrot(c, mx + 8, hY + 3, 0); else if (p >= .7 && p < .91) { const t = clamp((p - .7) / .045, 0, 1); carrot(c, mx + 8 + t * 66, lerp(hY + 3, y - 6, t * t), t * 7); }
+    const hp = cheer ? abs(sin(T * 6)) * 24 : 0; shadow(c, sheepX, y + 2, 74, .18);
+    if (cheer) o = { armL: [-58, -138 + sin(T * 12) * 5], armR: [58, -138 - sin(T * 12) * 5], eyes: 'happy', mouth: 'big' }; else o = { armL: hand, look: [-1, p > .72 ? .8 : -.1], eyes: p > .71 && p < .84 ? 'wide' : 'open', mouth: p > .71 && p < .84 ? 'o' : 'smile', tilt: -.16 * (step(.84, .9, p) - step(.95, 1, p)) - .05 * step(.16, .3, p) * (p < .42 ? 1 : 0) };
+    sheep(c, Object.assign({ x: sheepX, y: y - hp, s, hat: 'beanie', scarf: true, top: c => { if (p < .34 || p >= .91) carrot(c, hand[0] - 6, hand[1], p > .15 && p < .34 ? lerp(-1.2, 0, step(.16, .3, p)) : -1.2, 1 / s); } }, o));
+    snowfall(c, e, 700, 70, 6, .9);
+  },
+
+  eis(c, e) {
+    sky(c, e, 'hell'); const n = e.phase === 'nacht', q = n ? ['#4f5a7d', '#364064'] : e.phase === 'tag' ? ['#dfe7ee', '#aebfd0'] : ['#c1aeba', '#827e9c'];
+    clouds(c, 8, 50, 170, 480, 7, q[0], q[1], .85, 140); alps(c, 520, 190, 14, K('#a5b7d2'), K('#94a8c6'), K('#ffffff')); hill(c, 535, 18, 2, K('#c5d2ca'), K('#b2c2ba')); rain(c, e, 4, 120, 10, .35);
+    for (const [k, h] of [[.47, 200], [.95, 270], [.86, 180], [.1, 210]]) { tree(c, VW * k, 592, h, true, floor(k * 30)); c.fillStyle = 'rgba(215,240,255,.9)'; for (let i = 0; i < 7; i++) { const x = VW * k + (rnd(i + k * 9) - .5) * h * .8, y = 592 - h * (.62 + .3 * rnd(i)); c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x + 3, y); c.lineTo(x, y + 20); c.fill(); } }
+    hill(c, 588, 8, 3, K('#dfe8ea'), K('#c3d1d6')); c.fillStyle = vgrad(c, 606, 820, K('#cfeaf6'), K('#a5d3ea'), K('#8abfdd')); c.beginPath(); c.ellipse(VW * .66, 720, VW * .47, 114, 0, 0, TAU); c.fill(); c.strokeStyle = K('#f7fcff'); c.lineWidth = 7; c.stroke();
+    for (let i = 0; i < 16; i++) { const x = VW * (.36 + .58 * rnd(i + 3)), y = 650 + 70 * rnd(i + 8); line(c, [[x, y], [x + 50, y - 13]], 'rgba(255,255,255,.55)', 3); }
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2.5; for (const k of [0, 8]) { c.beginPath(); c.ellipse(VW * .7, 694 + k, 215, 15, 0, 0, TAU); c.stroke(); }
+    const a = T * .85, x = VW * .7 + sin(a) * min(205, VIEW * .5 - 85), v = cos(a), sp = T % 14, wob = sp > 5 && sp < 7.4, spin = sp > 10.5 && sp < 12.5 ? cos((sp - 10.5) / 2 * TAU * 2) : 1, y = 690 + sin(a * 2) * 8;
+    oval(c, x, y + 14, 74, 10, 'rgba(30,70,110,.2)'); c.save(); c.globalAlpha = .16; c.translate(0, (y + 12) * 2); c.scale(1, -1); c.beginPath(); c.rect(0, y - 105, VW, 117); c.clip(); const hit = sheepHit; wool(c, x, y - 80, 46, 34, 22); c.restore(); sheepHit = hit;
+    const w = wob ? sin(T * 17) : 0; sheep(c, { x, y, s: 1.3, dir: spin < 0 ? -max(.25, -spin) : max(.25, spin), tilt: v * .13 + w * .1, skates: true, hat: 'beanie', scarf: true, blow: min(1, abs(v)) * .6, look: [v > 0 ? .8 : -.8, 0], eyes: wob ? 'wide' : 'open', mouth: wob ? 'o' : 'smile', feet: [[-15 - (v < 0 ? 0 : 1) * 14 * abs(v) - w * 7, -(v > 0 ? 9 * v : 0)], [15 + (v < 0 ? 1 : 0) * 14 * abs(v) + w * 7, -(v < 0 ? -9 * v : 0)]], armL: [-68, -92 + w * 22 + v * 8], armR: [68, -92 - w * 22 - v * 8] });
+    rain(c, e, 900, 150, 17, .55);
+  },
+
+  gewitter(c, e) {
+    const f = flash(), wx = VW * .43, ww = VW * .29, wy = 120, wh = 400, wall = '#8a5a3c';
+    c.fillStyle = vgrad(c, 0, 640, '#6b4530', wall); c.fillRect(0, 0, VW, H); for (let i = 0; i < VW / 92; i++) line(c, [[i * 92, 0], [i * 92, 640]], '#5d3b29', 3);
+    stormWindow(c, e, f, wx, wy, ww, wh, '#c94f4f', '#b04242');
+    // Boden, Kachelofen, Teppich
+    c.fillStyle = vgrad(c, 640, H, '#a8703f', '#7a4d2c'); c.fillRect(0, 640, VW, H); for (let i = 0; i < 6; i++) line(c, [[0, 662 + i * i * 7 + i * 14], [VW, 662 + i * i * 7 + i * 14]], '#8f5e36', 3); box(c, 0, 630, VW, 14, 0, '#5d3b29');
+    const ox = VW * .925; box(c, ox - 96, 296, 192, 352, 10, '#4f8a72'); for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) { if (r === 2 && k === 1 || r === 3 && k === 1) continue; box(c, ox - 86 + k * 59, 308 + r * 83, 53, 76, 6, '#64a588'); dot(c, ox - 59.5 + k * 59, 346 + r * 83, 11, '#7dbb9e'); } box(c, ox - 106, 280, 212, 22, 7, '#3f735e');
+    c.fillStyle = '#2b1c1a'; c.beginPath(); c.roundRect(ox - 30, 492, 60, 120, [30, 30, 4, 4]); c.fill(); for (let i = 0; i < 3; i++) { const h = 44 + 16 * sin(T * 8 + i * 2); c.fillStyle = ['#ff7a3c', '#ffb13c', '#ffe27a'][i]; const w = 21 - i * 6; c.beginPath(); c.moveTo(ox - w, 606); c.quadraticCurveTo(ox - w, 606 - h * .6, ox + sin(T * 6 + i) * 5, 606 - h * (1.35 - i * .3)); c.quadraticCurveTo(ox + w, 606 - h * .6, ox + w, 606); c.fill(); }
+    const x = VW * .775; oval(c, x, 706, 215, 32, '#d8645c'); oval(c, x, 706, 180, 25, '#f3d9a6'); oval(c, x, 706, 150, 19, '#d8645c');
+    glow(c, ox, 560, 420 + 14 * sin(T * 7), '255,160,70', .4); glow(c, VW * .775, 40, 460, '255,205,120', .3);
+    const j = calm.matches ? 0 : T % 7.5, scare = j > .1 && j < 1.5, sh = scare ? sin(T * 42) * 1.8 : 0, up = j > .1 && j < .45 ? sin((j - .1) / .35 * PI) * 26 : 0; shadow(c, x, 706, 74, .25);
+    sheep(c, { x: x + sh, y: 704 - up, s: 1.42, look: [-1, scare ? -.3 : -.1], eyes: scare ? 'wide' : 'open', mouth: scare ? 'o' : 'smile', ear: scare ? -.12 : 0, scarf: e.cold, armL: [-20, -84], armR: [22, -84], top: c => { for (let i = 0; i < 3; i++) { const q = (T * .4 + i / 3) % 1; c.globalAlpha = .7 * sin(q * PI); line(c, [[-6 + i * 7, -100 - q * 22], [-3 + i * 7 + sin(q * 6) * 4, -110 - q * 22]], '#fff', 3); } c.globalAlpha = 1; box(c, -16, -100, 34, 32, 7, '#5b9bd8'); c.strokeStyle = '#5b9bd8'; c.lineWidth = 5; c.beginPath(); c.arc(20, -85, 8, -PI / 2, PI / 2); c.stroke(); oval(c, 1, -99, 15, 4, '#6b3f2a'); dot(c, -4, -100, 4, '#fff6ea'); dot(c, 5, -100, 3.5, '#ffdbe6'); dot(c, -18, -82, 7.4, '#3f333a'); dot(c, 24, -78, 7.4, '#3f333a'); } });
+    if (f > 0) { c.fillStyle = `rgba(200,210,255,${f * .13})`; c.fillRect(0, 0, VW, H); }
+  },
+
+  sturm(c, e) {
+    sky(c, e, 'klar'); const n = e.phase === 'nacht', q = n ? ['rgba(100,110,155,1)', 'rgba(62,70,115,1)'] : e.phase === 'tag' ? ['#ffffff', '#bccddd'] : ['#f3c5b8', '#a87f9a']; if (n) stars(c, 80);
+    clouds(c, 5, 80, 180, 420, 75, q[0], q[1], .85, 200); clouds(c, 4, 210, 330, 260, 130, q[0], q[1], .9, 240); const m = panorama(c, e); hill(c, 575, 26, 5, K(m[0]), K(m[1]));
+    tree(c, VW * .9, 625, 260, e.cold, 4, 6 + sin(T * 4) * 3); tree(c, VW * .5, 610, 170, e.cold, 9, 6 + sin(T * 4.4) * 3); c.fillStyle = vgrad(c, 600, H, K(m[1]), K(m[2])); c.beginPath(); c.moveTo(0, 760); c.quadraticCurveTo(VW * .66, 590, VW, 740); c.lineTo(VW, H); c.lineTo(0, H); c.fill(); grass(c, 150, 700, 890, K(m[2]), 1.7);
+    c.lineCap = 'round'; for (let i = 0; i < 9; i++) { const w = VW + 500, x = (rnd(i) * w + T * (520 + 240 * rnd(i + 2))) % w - 250, y = 150 + 440 * rnd(i + 6); c.strokeStyle = `rgba(255,255,255,${n ? .22 : .55})`; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 60, y - 16, x + 110, y + 16, x + 180, y); if (i % 3 === 0) c.arc(x + 180, y - 14, 14, PI / 2, -PI * .8, true); c.stroke(); }
+    for (let i = 0; i < 20; i++) { const w = VW + 100, x = (rnd(i + 12) * w + T * (330 + 200 * rnd(i))) % w - 50, y = 300 + 420 * rnd(i + 4) + sin(T * 3 + i) * 34; oval(c, x, y, 9, 4.5, K(['#e8973c', '#d9603f', '#c9a83f'][i % 3]), T * 5 + i); }
+    const x = VW * .64, lift = max(0, sin(T * 1.3)) * 20, y = 686 - lift, kx = 215 + sin(T * 1.6) * 22, ky = -330 + cos(T * 2.3) * 16; shadow(c, x, 690, 72);
+    sheep(c, winter(e, { x, y, s: 1.3, tilt: .15 + sin(T * 2.6) * .035, blow: 1, scarf: true, ear: -.12 + sin(T * 13) * .09, eyes: lift > 12 ? 'wide' : 'open', mouth: 'big', look: [.7, -.8], feet: [[-22 - lift * .5, -lift * .15], [10 - lift * .7, -lift * .35]], armL: [34, -98], armR: [62, -118],
+      top: c => { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(60, -122); c.quadraticCurveTo(170, -170, kx, ky + 42); c.stroke(); c.save(); c.translate(kx, ky); c.rotate(.5 + sin(T * 2.4) * .12); const R = 62;
+        c.strokeStyle = '#fff4e2'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, R * 1.1); const P = []; for (let i = 1; i <= 8; i++) { const px = sin(T * 7 - i * .8) * 11, py = R * 1.1 + i * 17; P.push([px, py]); c.lineTo(px, py); } c.stroke(); P.forEach(([px, py], i) => { if (i % 2) { poly(c, [[px, py], [px - 11, py - 7], [px - 11, py + 7]], ['#ff8fb8', '#8fc9ff', '#ffd45e', '#9ee6a8'][(i - 1) / 2 % 4]); poly(c, [[px, py], [px + 11, py - 7], [px + 11, py + 7]], ['#ff8fb8', '#8fc9ff', '#ffd45e', '#9ee6a8'][(i - 1) / 2 % 4]); } });
+        poly(c, [[0, -R], [-R * .72, -R * .1], [0, 0]], '#e8546b'); poly(c, [[0, -R], [R * .72, -R * .1], [0, 0]], '#ffd45e'); poly(c, [[-R * .72, -R * .1], [0, R * 1.1], [0, 0]], '#5b9bd8'); poly(c, [[R * .72, -R * .1], [0, R * 1.1], [0, 0]], '#7cc96b'); c.restore(); } }));
+  },
+};
+
+/* ---------- weitere Szenen: je Wetterlage gibt es drei Varianten ---------- */
+const scroll = (u, sp, pad = 150) => { const w = VW + pad * 2; return ((u * w - T * sp) % w + w) % w - pad; };       // zieht nach links vorbei
+const greyClouds = e => e.phase === 'nacht' ? ['#465070', '#2c3452'] : e.phase === 'tag' ? ['#c8d2de', '#8a9cb2'] : ['#a496aa', '#6b6a88'];
+const whiteClouds = e => e.phase === 'nacht' ? ['rgba(120,130,180,.9)', 'rgba(70,80,135,.9)'] : e.phase === 'tag' ? ['#ffffff', '#d5e6f5'] : ['#ffd9c9', '#c78fa3'];
+const fogRgb = e => e.phase === 'nacht' ? '50,60,90' : e.phase === 'tag' ? '205,214,214' : '172,158,166';
+function mist(c, rgb, y, a, sp, hgt = 85) {
+  for (let i = 0; i < 5; i++) { const w = 760, s = VW + w, x = ((i * s / 5 + T * sp) % s + s) % s - w / 2, l = c.createRadialGradient(0, 0, 0, 0, 0, 1); l.addColorStop(0, `rgba(${rgb},${a})`); l.addColorStop(1, `rgba(${rgb},0)`); c.save(); c.translate(x, y + sin(T * .3 + i) * 12); c.scale(w / 1.6, hgt); c.fillStyle = l; c.fillRect(-1, -1, 2, 2); c.restore(); }
+}
+function bolt(c, x, y, k, f, n = 8, dy = 36) {
+  if (f <= .05) return; const p = [[x, y]]; for (let i = 0; i < n; i++) { x += (rnd(k * 9 + i) - .5) * 66; y += dy; p.push([x, y]); }
+  c.globalAlpha = f; line(c, p, 'rgba(255,240,170,.45)', 15); line(c, p, '#fffbe0', 5); line(c, [p[3], [p[3][0] + 38, p[3][1] + 40], [p[3][0] + 30, p[3][1] + 78]], '#fffbe0', 3); c.globalAlpha = 1;
+}
+function village(c, e, y, snow) {
+  const lit = e.phase !== 'tag' || !!GLOOM[e.kind];
+  [[.05, 200, 165, '#f0c9b0', '#a34f43'], [.21, 190, 160, '#f8efdc', '#5b8a5a'], [.37, 180, 152, '#f3dcb8', '#5b7fa3'], [.93, 220, 178, '#f8efdc', '#a34f43']].forEach(([k, w, h, wall, sh], i) => house(c, VW * k, y, w, h, { wall, shutter: sh, wood: i === 3, lit, snow, cold: e.cold }));
+}
+const sit = y => ({ y: y + 36, feet: [[-37, -24], [37, -24]] });       // sitzend: Beine nach vorn, Bauch am Boden
+const flame = (c, x, y, h, w) => ['#ff7a3c', '#ffb13c', '#ffe27a'].forEach((col, i) => { const q = h * (1 - i * .24) * (1 + .13 * sin(T * 8 + i * 2)), b = w * (1 - i * .28); c.fillStyle = col; c.beginPath(); c.moveTo(x - b, y); c.quadraticCurveTo(x - b, y - q * .5, x + sin(T * 6 + i) * 6, y - q); c.quadraticCurveTo(x + b, y - q * .5, x + b, y); c.fill(); });
+
+Object.assign(SCENES, {
+  /* ----- sonnig ----- */
+  radtour(c, e) {
+    sky(c, e, 'klar'); skyLight(c, e, VW * .84, 150, 56); clouds(c, 3, 110, 250, 170, -7, ...whiteClouds(e), .85, 5); const m = panorama(c, e);
+    hill(c, 580, 20, 1.6, K(m[0]), K(m[1])); basilica(c, scroll(.7, 9, 300), 592, .4, e.phase !== 'tag');
+    for (let i = 0; i < 5; i++) tree(c, scroll(i / 5, 62), 632, 170 + 60 * rnd(i), e.cold, i * 4 + 2, -.6 + sin(T + i) * .5);
+    c.fillStyle = vgrad(c, 620, H, K(m[1]), K(m[2])); c.fillRect(0, 624, VW, H); c.fillStyle = K('#dcc79f'); c.fillRect(0, 676, VW, 56); c.fillStyle = K('#c9b185'); c.fillRect(0, 728, VW, 6);
+    for (let i = 0; i < 14; i++) oval(c, scroll(rnd(i), 210), 688 + rnd(i + 3) * 32, 11, 3, K('#c4ab7c'));
+    for (let i = 0; i < 9; i++) { const x = scroll(i / 9, 210); box(c, x - 5, 618, 10, 48, 4, K('#b98a5e')); } box(c, 0, 630, VW, 7, 0, K('#b98a5e'));
+    if (!e.cold) for (let i = 0; i < 22; i++) { const x = scroll(rnd(i + 20), 210), y = 752 + rnd(i + 5) * 120; line(c, [[x, y], [x, y - 20]], K('#4f9a45'), 3); dot(c, x, y - 22, 7, K(['#ff8fb8', '#fff', '#ffd36e', '#b79cf0'][i % 4])); dot(c, x, y - 22, 3, K('#ffb347')); }
+    const x = VW * .67, bob = abs(sin(T * 3.1)) * 3, y = 662 - bob, a = T * 5, W = [[x - 82, y], [x + 82, y]]; shadow(c, x, 706, 135);
+    for (const [wx, wy] of W) { c.strokeStyle = '#33364a'; c.lineWidth = 7; c.beginPath(); c.arc(wx, wy, 42, 0, TAU); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.6; for (let i = 0; i < 6; i++) { const q = a + i * PI / 6; c.beginPath(); c.moveTo(wx - cos(q) * 38, wy - sin(q) * 38); c.lineTo(wx + cos(q) * 38, wy + sin(q) * 38); c.stroke(); } dot(c, wx, wy, 6, '#dfe6ee'); }
+    const r = S('#e8546b'); line(c, [W[0], [x, y], [x - 34, y - 66], W[0]], r, 8); line(c, [[x, y], [x + 58, y - 72], [x - 34, y - 62]], r, 8); line(c, [W[1], [x + 54, y - 104]], r, 8); line(c, [[x - 58, y - 74], [x - 12, y - 74]], '#3b3440', 11); dot(c, x, y, 12, '#dfe6ee');
+    const ped = i => [cos(a * .6 + i * PI) * 15 + 12, sin(a * .6 + i * PI) * 13 + 20];
+    sheep(c, winter(e, { x: x - 22, y: y - 18, s: 1.12, tilt: .06, look: [.8, 0], mouth: 'big', eyes: 'open', scarf: true, blow: -1, feet: [ped(0), ped(1)], armL: [58, -62], armR: [68, -72], ear: -.06 + sin(T * 9) * .05,
+      hat: c => { c.fillStyle = S('#5b9bd8'); c.beginPath(); c.moveTo(-32, -20); c.bezierCurveTo(-34, -62, 34, -62, 32, -20); c.fill(); for (const k of [-13, 0, 13]) line(c, [[k, -44], [k * 1.2, -28]], '#e9f4ff', 4.5); box(c, -33, -24, 66, 6, 3, S('#417fb9')); } }));
+    line(c, [[x + 40, y - 106], [x + 66, y - 106]], '#3b3440', 8); poly(c, [[x + 62, y - 96], [x + 112, y - 96], [x + 104, y - 58], [x + 70, y - 58]], K('#c98a55')); for (let i = 0; i < 3; i++) dot(c, x + 74 + i * 13, y - 101, 8, K(['#ff8fb8', '#ffd36e', '#fff'][i]));
+  },
+
+  picknick(c, e) {
+    sky(c, e, 'klar'); skyLight(c, e, VW * .56, 140, 52); clouds(c, 3, 100, 250, 170, 5, ...whiteClouds(e), .85, 17); const m = panorama(c, e); hill(c, 575, 20, 3.4, K(m[0]), K(m[1]));
+    house(c, VW * .47, 596, 84, 54, { cold: e.cold, wood: true, lit: e.phase !== 'tag' }); hill(c, 625, 14, 2.2, K(m[1]), K(m[2])); tree(c, VW * .9, 672, 420, e.cold, 12, sin(T * .8) * .7); grass(c, 80, 670, 890, K(m[2]), .4, 40); if (!e.cold) flowers(c, 40, 745, 890, 90);
+    const x = VW * .69, y = 692; poly(c, [[x - 215, 676], [x + 165, 662], [x + 225, 722], [x - 185, 738]], K('#fff4e2')); c.save(); c.beginPath(); c.moveTo(x - 215, 676); c.lineTo(x + 165, 662); c.lineTo(x + 225, 722); c.lineTo(x - 185, 738); c.clip(); for (let i = 0; i < 9; i++) line(c, [[x - 215 + i * 50, 660], [x - 190 + i * 52, 740]], 'rgba(232,84,107,.6)', 17); for (let i = 0; i < 3; i++) line(c, [[x - 230, 686 + i * 22], [x + 240, 672 + i * 22]], 'rgba(232,84,107,.45)', 9); c.restore();
+    const bx = x + 142, by = 692; c.strokeStyle = K('#8f6140'); c.lineWidth = 7; c.beginPath(); c.arc(bx, by - 46, 38, PI, TAU); c.stroke(); poly(c, [[bx - 48, by - 48], [bx + 48, by - 48], [bx + 38, by], [bx - 38, by]], K('#c98a55')); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) box(c, bx - 40 + i * 14 + (r % 2) * 4, by - 42 + r * 14, 9, 9, 2, K('#b0733f')); box(c, bx - 20, by - 70, 13, 26, 5, K('#7cc96b')); oval(c, bx + 14, by - 54, 25, 9, K('#e0b070'), -.3);
+    const px = x - 138, py = 706; oval(c, px, py, 48, 11, K('#ffffff')); oval(c, px, py - 3, 38, 8, K('#e1e8f0')); poly(c, [[px - 26, py - 6], [px + 26, py - 6], [px + 20, py - 34], [px - 20, py - 34]], K('#ffe2ec')); box(c, px - 23, py - 40, 46, 11, 5, K('#ff8fb8')); dot(c, px, py - 46, 8, K('#e8323f'));
+    const p = (T % 5) / 5, bite = p > .35 && p < .6 ? sin((p - .35) / .25 * PI) : 0, ch = p > .58 && p < .95; shadow(c, x, y + 6, 100);
+    sheep(c, winter(e, Object.assign(sit(y), { x, s: 1.36, eyes: ch ? 'happy' : 'open', mouth: bite > .2 ? 'big' : 'smile', headY: ch ? sin(T * 16) * 1.6 : 0, look: [-.2, .4 - bite * .4], armL: [-52, -52], armR: [lerp(34, 18, bite), lerp(-66, -108, bite)],
+      top: c => { const hx = lerp(34, 18, bite) - 7, hy = lerp(-66, -108, bite) - 5; box(c, hx - 16, hy - 11, 33, 8, 4, S('#e0a45e')); box(c, hx - 18, hy - 5, 37, 5, 2, S('#7cc96b')); box(c, hx - 16, hy, 33, 8, 4, S('#e0a45e')); } })));
+    for (let i = 0; i < 6; i++) { const ax = px - 60 - ((T * 13 + i * 27) % 162), ay = 726 + sin(i + T * 8) * 1.5; for (const q of [-6, 0, 6]) dot(c, ax + q, ay, 3.5, '#33262d'); if (i % 2 === 0) dot(c, ax, ay - 8, 5.5, i ? '#ff8fb8' : '#e8323f'); }
+    const zx = x + 70 + sin(T * 1.1) * 90, zy = 480 + sin(T * 2.3) * 34; if (!e.cold) { oval(c, zx - 4, zy - 9, 7, 5, 'rgba(255,255,255,.8)', sin(T * 40) * .4); oval(c, zx, zy, 10, 7, '#ffcf4a'); box(c, zx - 2, zy - 6, 4, 12, 1, '#33262d'); }
+  },
+
+  /* ----- klare Nacht ----- */
+  lagerfeuer(c, e) {
+    sky(c, e, 'klar'); stars(c, 150); moon(c, VW * .56, 130, 42); const m = panorama(c, e); hill(c, 590, 18, 3, K(m[0]), K(m[1]));
+    for (let i = 0; i < 13; i++) { const x = VW * (.02 + i * .083) + rnd(i) * 30; fir(c, x, 645, 210 + 130 * rnd(i + 3), K('#4b8068'), K('#3f7059'), false, sin(T * .6 + i) * .4); } hill(c, 640, 8, 2, K(m[1]), K(m[2]));
+    const tx = VW * .885, ty = 690; glow(c, tx, ty - 60, 210, '255,190,90', .35); poly(c, [[tx - 135, ty], [tx, ty - 175], [tx + 135, ty]], '#c9784a'); poly(c, [[tx, ty - 175], [tx + 135, ty], [tx + 50, ty]], '#a65d3a'); poly(c, [[tx - 45, ty], [tx, ty - 130], [tx + 45, ty]], '#ffd98a'); poly(c, [[tx - 45, ty], [tx, ty - 130], [tx - 14, ty]], '#e79a5c'); line(c, [[tx - 135, ty], [tx - 165, ty + 12]], '#d9d0c0', 3);
+    const fx = VW * .575, fy = 706, fl = 1 + .08 * sin(T * 9); glow(c, fx, fy - 40, 400 * fl, '255,160,70', .55); for (const a of [-.35, .35]) { c.save(); c.translate(fx, fy - 4); c.rotate(a); box(c, -52, -9, 104, 17, 8, '#7a4f33'); dot(c, 52, 0, 8, '#c99a6b'); c.restore(); } flame(c, fx, fy - 8, 118, 36);
+    for (let i = 0; i < 12; i++) { const f = (T * .4 + rnd(i)) % 1; c.globalAlpha = 1 - f; dot(c, fx + sin(f * 7 + i * 2) * 26, fy - 70 - f * 220, 2.8, '#ffc66b'); } c.globalAlpha = 1;
+    const x = VW * .715; box(c, x - 95, 676, 190, 34, 17, '#6b4c3b'); oval(c, x + 95, 693, 11, 17, '#b98a5e'); shadow(c, x, 712, 110, .3);
+    const roast = .5 + .5 * sin(T * .5); sheep(c, winter(e, { x, y: 706, s: 1.32, feet: [[-34, -6], [30, -4]], look: [-.9, .3], mouth: 'smile', armL: [-52, -78 + sin(T * 1.5) * 2], armR: [26, -58],
+      top: c => { const y = -84 + sin(T * 1.5) * 4; line(c, [[-40, -74], [-112, y]], '#8f6140', 4.5); box(c, -127, y - 10, 21, 19, 6, `rgb(${255 - 60 * roast},${246 - 105 * roast},${232 - 150 * roast})`); } }));
+  },
+
+  sternwarte(c, e) {
+    sky(c, e, 'klar'); stars(c, 220); const cx = VW * .55, cy = 215;
+    // Sternbild „Schaf“
+    const P = [[-120, 20], [-85, -40], [-20, -55], [45, -45], [95, -75], [140, -50], [120, -12], [70, 5], [58, 75], [30, 12], [-55, 18], [-68, 80], [-90, 24]].map(q => [cx + q[0], cy + q[1]]), g0 = .35 + .3 * sin(T * .8);
+    line(c, [...P, P[0]], `rgba(190,205,255,${g0})`, 2.2); P.forEach((q, i) => { glow(c, q[0], q[1], 17, '220,230,255', .8); dot(c, q[0], q[1], 3.4 + sin(T * 2 + i) * .8, '#fff'); });
+    const sp = T % 8; if (sp < .8) { const q = VW * .92 - sp * 360, w = 70 + sp * 170; line(c, [[q, w], [q + 90, w - 42]], `rgba(255,255,255,${sin(sp / .8 * PI)})`, 3.5); }
+    const m = panorama(c, e); hill(c, 580, 20, 2.2, K(m[0]), K(m[1])); basilica(c, VW * .44, 590, .36, true); for (const [k, w] of [[.52, 54], [.36, 50]]) house(c, VW * k, 594, w, w * .62, { lit: true });
+    c.fillStyle = vgrad(c, 610, H, K(m[1]), K(m[2])); c.beginPath(); c.moveTo(0, 740); c.quadraticCurveTo(VW * .7, 590, VW, 722); c.lineTo(VW, H); c.lineTo(0, H); c.fill(); grass(c, 70, 712, 890, K(m[2]), .25, 7);
+    const x = VW * .72, tx = x - 108, ty = 556; for (const q of [-42, 6, 44]) line(c, [[tx, ty], [tx + q, 694]], S('#8f6140'), 7); c.save(); c.translate(tx, ty); c.rotate(.62); box(c, -124, -19, 110, 38, 8, S('#5b9bd8')); box(c, -134, -23, 17, 46, 5, S('#ffd45e')); box(c, -20, -13, 82, 26, 6, S('#417fb9')); box(c, 58, -9, 22, 18, 4, S('#3b3440')); c.restore();
+    const p = T % 10, wow = p > 5.5; shadow(c, x + 6, 698, 76, .3);
+    sheep(c, winter(e, { x: x + 8 - (wow ? 0 : 12), y: 696, s: 1.32, tilt: wow ? 0 : -.1, look: [-.8, wow ? -1 : -.1], eyes: wow ? 'wide' : 'open', mouth: wow ? 'big' : 'smile', armL: wow ? [-52, -150 + sin(T * 5) * 3] : [-46, -86], armR: wow ? [50, -64] : [34, -58] }));
+  },
+
+  /* ----- leicht bewölkt ----- */
+  ballon(c, e) {
+    sky(c, e, 'klar'); if (e.phase === 'nacht') stars(c, 90); skyLight(c, e, VW * .9, 140, 48); const w = whiteClouds(e); clouds(c, 4, 120, 330, 230, -13, ...w, .85, 33);
+    alps(c, 600, 200, 31, K('#8ba3cc'), K('#748cb9'), K('#ffffff')); const m = meadow(e); hill(c, 625, 22, 1, K('#7fae88'), K('#6d9d76')); for (let i = 0; i < 9; i++) fir(c, scroll(rnd(i), 11), 646, 40 + 20 * rnd(i), K('#4b8068'), K('#3f7059')); hill(c, 680, 14, 3, K(m[0]), K(m[1]));
+    basilica(c, scroll(.62, 17, 260), 704, .4, e.phase !== 'tag'); for (let i = 0; i < 5; i++) house(c, scroll(.1 + i * .19, 17, 260), 708, 70, 42, { lit: e.phase !== 'tag', cold: e.cold }); c.fillStyle = K(m[2]); c.fillRect(0, 706, VW, H);
+    for (let i = 0; i < 3; i++) { const x = scroll(.2 + i * .05, 42), y = 200 + i * 26 + sin(T + i) * 10, f = sin(T * 6 + i) * 9; c.strokeStyle = K('#4a4f6b'); c.lineWidth = 3.5; c.beginPath(); c.moveTo(x - 17, y - f); c.quadraticCurveTo(x - 7, y - 5, x, y); c.quadraticCurveTo(x + 7, y - 5, x + 17, y - f); c.stroke(); }
+    const x = VW * .69 + sin(T * .5) * 18, y = sin(T * .8) * 12, by = 232 + y, R = 172, sw = sin(T * .5 + 1) * .025; c.save(); c.translate(x, by); c.rotate(sw);
+    const cols = ['#e8546b', '#ffd45e', '#5b9bd8', '#fff4e2', '#5b9bd8', '#ffd45e', '#e8546b']; const edge = k => k * R;       // Ballonhülle aus sieben Bahnen
+    cols.forEach((col, i) => { const a = -1 + i * 2 / 7, b = a + 2 / 7; c.fillStyle = S(col); c.beginPath(); c.moveTo(0, -R); c.bezierCurveTo(edge(a) * 1.32, -R, edge(a) * 1.32, R * .3, a * 38, R * 1.12); c.lineTo(b * 38, R * 1.12); c.bezierCurveTo(edge(b) * 1.32, R * .3, edge(b) * 1.32, -R, 0, -R); c.fill(); });
+    const l = c.createRadialGradient(-60, -70, 10, 0, 0, R * 1.2); l.addColorStop(0, 'rgba(255,255,255,.35)'); l.addColorStop(1, 'rgba(30,30,80,.16)'); c.fillStyle = l; c.beginPath(); c.moveTo(0, -R); c.bezierCurveTo(-R * 1.32, -R, -R * 1.32, R * .3, -38, R * 1.12); c.lineTo(38, R * 1.12); c.bezierCurveTo(R * 1.32, R * .3, R * 1.32, -R, 0, -R); c.fill();
+    const fire = sin(T * .9) > .2; for (const k of [-1, 1]) line(c, [[k * 38, R * 1.12], [k * 64, 342]], K('#8f6140'), 3.5); if (fire) { glow(c, 0, 205, 95, '255,190,90', .7); flame(c, 0, 226, 46, 12); } box(c, -13, 224, 26, 10, 3, '#4a4250');
+    sheep(c, winter(e, { x: 0, y: 432, s: .98, look: [sin(T * .6), .3], mouth: 'big', armL: [-52, -82], armR: [58, -142 + sin(T * 6) * 9] }));
+    poly(c, [[-72, 342], [72, 342], [60, 432], [-60, 432]], S('#c98a55')); for (let r = 0; r < 4; r++) for (let i = 0; i < 8; i++) box(c, -58 + i * 15 + (r % 2) * 5, 356 + r * 18, 10, 12, 2, S('#b0733f')); box(c, -78, 334, 156, 15, 7, S('#8f6140')); for (const k of [-74, 74]) { c.fillStyle = S('#d9c39a'); c.beginPath(); c.ellipse(k * .93, 380, 11, 19, 0, 0, TAU); c.fill(); } c.restore();
+    clouds(c, 2, 480, 590, 210, -34, ...w, .8, 71);
+  },
+
+  gipfel(c, e) {
+    sky(c, e, 'klar'); if (e.phase === 'nacht') stars(c, 90); skyLight(c, e, VW * .58, 130, 48); const w = whiteClouds(e); clouds(c, 4, 90, 260, 240, 8, ...w, .9, 81);
+    alps(c, 560, 280, 41, K('#9db2d6'), K('#8aa1c8'), K('#ffffff')); clouds(c, 5, 520, 560, 260, 6, ...w, .75, 91); alps(c, 690, 230, 57, K('#7d92bd'), K('#6b80ac'), K('#ffffff'));
+    line(c, [[VW * .3, 560], [VW, 235]], K('#4a4f6b'), 2.6); const q = (T * .025) % 1, gx = lerp(VW * .3, VW, q), gy = lerp(560, 235, q); line(c, [[gx, gy], [gx, gy + 20]], K('#4a4f6b'), 3); box(c, gx - 25, gy + 19, 50, 42, 9, K('#e8546b')); box(c, gx - 19, gy + 25, 38, 17, 4, K('#cfe8f7')); clouds(c, 4, 610, 660, 300, 14, ...w, .85, 23); c.fillStyle = K('#6b80ac'); c.fillRect(0, 745, VW, H);
+    const x = VW * .68; poly(c, [[x - 520, H], [x - 330, 800], [x - 240, 742], [x - 150, 704], [x + 210, 696], [x + 290, 762], [x + 420, 820], [x + 560, H]], K('#8d93a5')); poly(c, [[x + 210, 696], [x + 290, 762], [x + 420, 820], [x + 560, H], [x + 150, H], [x + 110, 760]], K('#767c90')); poly(c, [[x - 150, 704], [x + 210, 696], [x + 190, 712], [x + 60, 708], [x - 30, 718], [x - 170, 716]], K(e.cold ? '#f4f8fc' : '#8fbf74'));
+    const kx = x + 148; box(c, kx - 8, 430, 16, 272, 3, K('#9c6f47')); box(c, kx - 58, 486, 116, 15, 3, K('#9c6f47')); box(c, kx - 34, 540, 68, 9, 3, K('#8a5f3b')); shadow(c, x, 706, 78);
+    const wave = sin(T * 7) * 10; sheep(c, winter(e, { x, y: 704, s: 1.35, look: [-.6, -.2], mouth: 'big', eyes: (T % 6) > 4 ? 'happy' : 'open', armL: [-58 + wave, -150], armR: [54, -76], behind: c => { box(c, -44, -122, 88, 78, 20, S('#4f8a72')); box(c, -36, -134, 72, 19, 9, S('#ffb347')); },
+      mid: c => { for (const k of [-24, 24]) line(c, [[k, -110], [k * 1.15, -58]], S('#3f735e'), 6); }, top: c => { line(c, [[54, -108], [57, 2]], S('#8f6140'), 5); } }));
+  },
+
+  /* ----- bedeckt ----- */
+  malen(c, e) {
+    sky(c, e, 'grau'); const q = greyClouds(e); clouds(c, 7, 60, 170, 460, 7, ...q, .8, 44); clouds(c, 5, 200, 330, 320, 12, ...q, .9, 66); const m = panorama(c, e); hill(c, 580, 22, 4, K(m[0]), K(m[1])); basilica(c, VW * .48, 598, .5, e.phase !== 'tag'); tree(c, VW * .93, 650, 270, e.cold, 6, sin(T) * .7); hill(c, 640, 12, 1.8, K(m[1]), K(m[2])); grass(c, 90, 670, 890, K(m[2]), .5, 3);
+    const x = VW * .735, ex = x - 172, p = (T % 16) / 16; for (const [a, b] of [[-46, -72], [46, 72], [8, 24]]) line(c, [[ex + a * .3, 462], [ex + b, 704]], S('#9c6f47'), 8); box(c, ex - 84, 606, 168, 11, 4, S('#8a5f3b'));
+    // Auf der Leinwand scheint die Sonne
+    box(c, ex - 86, 474, 172, 132, 4, '#fffdf6'); c.save(); c.beginPath(); c.rect(ex - 78, 482, 156, 116); c.clip(); c.globalAlpha = step(0, .12, p) * (1 - step(.97, 1, p)); c.fillStyle = '#8fd2ff'; c.fillRect(ex - 78, 482, 156, 116); oval(c, ex - 30, 600, 110, 36, '#8fd47a'); oval(c, ex + 62, 604, 90, 34, '#6fbf62');
+    const sg = step(.2, .45, p); c.globalAlpha *= 1; if (sg > 0) { for (let i = 0; i < 9; i++) { const a = i * TAU / 9, l = 26 + 18 * step(.45 + i * .03, .5 + i * .03, p); if (l > 27) line(c, [[ex + cos(a) * 29, 526 + sin(a) * 29], [ex + cos(a) * l, 526 + sin(a) * l]], '#ffb42e', 5); } dot(c, ex, 526, 24 * sg, '#ffd23f'); } if (p > .76) { dot(c, ex - 8, 522, 3, '#7a4f1e'); dot(c, ex + 8, 522, 3, '#7a4f1e'); c.strokeStyle = '#7a4f1e'; c.lineWidth = 2.6; c.beginPath(); c.arc(ex, 527, 8, .2 * PI, .8 * PI); c.stroke(); } c.restore();
+    const done = p > .8, a = T * 5, hx = done ? -58 : -72 + cos(a) * 7, hy = done ? -148 + sin(T * 6) * 4 : -118 + sin(a) * 9; shadow(c, x, 706, 80);
+    sheep(c, winter(e, { x, y: 704, s: 1.36, look: done ? [0, 0] : [-1, 0], eyes: done ? 'happy' : 'open', mouth: done ? 'big' : 'smile', headTilt: done ? 0 : sin(T * .7) * .08, armL: [hx, hy], armR: [50, -76],
+      hat: c => { c.fillStyle = S('#3f4d8f'); c.beginPath(); c.ellipse(-6, -36, 36, 14, -.14, 0, TAU); c.fill(); line(c, [[-6, -48], [-4, -57]], S('#3f4d8f'), 5); }, top: c => { line(c, [[hx + 8, hy + 4], [hx - 26, hy - 9]], S('#c98a55'), 5); dot(c, hx - 29, hy - 10, 5.5, '#ffb42e'); oval(c, 60, -80, 27, 18, S('#d9a06d'), -.25); [['#e8546b', 44, -80], ['#ffd45e', 54, -90], ['#5b9bd8', 67, -91], ['#7cc96b', 76, -82]].forEach(k => dot(c, k[1], k[2], 4.6, k[0])); dot(c, 52, -74, 7.4, S('#3f333a')); } }));
+    box(c, x + 96, 672, 42, 34, 5, K('#8b93a7')); for (const [k, col] of [[8, '#e8546b'], [20, '#5b9bd8'], [32, '#7cc96b']]) { line(c, [[x + 96 + k, 674], [x + 92 + k * 1.25, 638]], K('#c98a55'), 4); dot(c, x + 92 + k * 1.25, 636, 5, K(col)); }
+  },
+
+  stricken(c, e) {
+    sky(c, e, 'grau'); const q = greyClouds(e); clouds(c, 7, 60, 170, 460, 6, ...q, .8, 144); clouds(c, 5, 190, 320, 330, 10, ...q, .9, 166); const m = panorama(c, e); hill(c, 585, 20, 5, K(m[0]), K(m[1])); house(c, VW * .5, 612, 120, 80, { wood: true, cold: e.cold, lit: e.phase !== 'tag' }); tree(c, VW * .86, 676, 440, e.cold, 21, sin(T * .9) * .8); hill(c, 640, 10, 2.8, K(m[1]), K(m[2])); grass(c, 80, 672, 890, K(m[2]), .5, 60);
+    if (!e.cold) for (let i = 0; i < 6; i++) { const f = (T * .11 + i / 6) % 1; oval(c, VW * .86 - 130 + rnd(i) * 230 + sin(f * 9 + i) * 30, 400 + f * 300, 8, 4, K('#c9a83f'), f * 8); }
+    const x = VW * .69, y = 706, bn = K('#a8754c'), bd = K('#8a5f3b'); shadow(c, x, y + 2, 190); for (const k of [-138, 138]) { box(c, x + k - 7, 560, 14, 146, 4, bd); } for (let i = 0; i < 3; i++) box(c, x - 165, 560 + i * 25, 330, 17, 6, bn);
+    const click = sin(T * 9) * 5, len = 60 + 62 * ((T * .045) % 1), sw = sin(T * 1.2) * 4;
+    sheep(c, winter(e, { x, y: 700, s: 1.34, feet: [[-22, -10 + sin(T * 2) * 3], [22, -10 - sin(T * 2) * 3]], look: [0, .9], headY: 3, eyes: 'open', armL: [-24, -78 + click * .5], armR: [24, -78 - click * .5],
+      mid: c => { c.strokeStyle = '#7a63d8'; c.lineWidth = 2; c.beginPath(); c.moveTo(20, -76); c.bezierCurveTo(70, -40, 90, 12, 122, -4); c.stroke(); }, top: c => { for (let i = 0; i < len / 9; i++) box(c, -19 + sw * i * i / 90, -76 + i * 9, 38, 9.5, 2, S(['#7a63d8', '#7a63d8', '#ffc55c'][i % 3])); line(c, [[-34, -70 + click], [20, -94 - click]], '#e9dcc5', 4.5); line(c, [[34, -70 - click], [-20, -94 + click]], '#d9c6a5', 4.5); dot(c, -27, -76 + click * .5, 7.4, S('#3f333a')); dot(c, 27, -76 - click * .5, 7.4, S('#3f333a')); } }));
+    // Sitzbrett hinter den Beinen, Wollknäuel mit Kätzchen
+    for (const s of [-1, 1]) box(c, s < 0 ? x - 172 : x + 58, 650, 114, 17, 6, bn); for (const k of [-150, 136]) box(c, x + k, 664, 13, 42, 4, bd);
+    const wx = x + 166, wy = 694, ro = sin(T * 1.4) * .5; dot(c, wx, wy, 23, S('#7a63d8')); c.save(); c.translate(wx, wy); c.rotate(ro); c.strokeStyle = S('#9d8bea'); c.lineWidth = 3; for (const r of [8, 14, 19]) { c.beginPath(); c.arc(0, 0, r, r * .3, r * .3 + 2.4); c.stroke(); } c.restore();
+    const kx = x + 226, ky = 712, paw = max(0, sin(T * 1.4)) * 13, o = S('#f0a05a'); c.strokeStyle = o; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(kx + 32, ky - 12); c.quadraticCurveTo(kx + 68, ky - 20, kx + 56, ky - 54 + sin(T * 2) * 8); c.stroke(); oval(c, kx + 14, ky - 21, 32, 21, o); poly(c, [[kx - 32, ky - 45], [kx - 29, ky - 70], [kx - 14, ky - 57]], o); poly(c, [[kx + 6, ky - 48], [kx + 4, ky - 70], [kx - 10, ky - 58]], o); dot(c, kx - 13, ky - 41, 21, o); for (const k of [-21, -6]) dot(c, kx + k, ky - 44, 3, '#33262d'); dot(c, kx - 14, ky - 36, 2.4, '#e8738a'); line(c, [[kx - 14, ky - 12], [kx - 36, ky - 10 - paw]], o, 10);
+  },
+
+  /* ----- Nebel ----- */
+  detektiv(c, e) {
+    const n = e.phase === 'nacht', fr = fogRgb(e), haze = a => { c.fillStyle = `rgba(${fr},${a})`; c.fillRect(0, 0, VW, H); }; c.fillStyle = vgrad(c, 0, 640, n ? '#1b2340' : e.phase === 'tag' ? '#a5b3ba' : '#6f6b86', `rgb(${fr})`); c.fillRect(0, 0, VW, H);
+    basilica(c, VW * .52, 625, 1.05, true); haze(.55); mist(c, fr, 520, .7, 12); village(c, e, 640); house(c, VW * .56, 640, 150, 130, { lit: true, wall: '#f3dcb8' }); haze(.32); c.fillStyle = vgrad(c, 630, H, K('#a2a8ad'), K('#767f8b')); c.fillRect(0, 638, VW, H);
+    c.strokeStyle = K('#8b939c'); c.lineWidth = 2.5; for (let r = 0; r < 9; r++) for (let i = 0; i < VW / 62 + 1; i++) { c.beginPath(); c.ellipse(i * 62 + (r % 2) * 31, 652 + r * r * 2.6 + r * 9, 27, 5 + r, 0, PI, TAU); c.stroke(); }
+    for (const k of [.47, .83]) { const lx = VW * k; glow(c, lx, 402, 210, '255,215,130', .6); box(c, lx - 5, 420, 10, 252, 4, '#444c60'); box(c, lx - 15, 662, 30, 12, 4, '#444c60'); box(c, lx - 14, 386, 28, 36, 5, '#ffe6a0'); poly(c, [[lx - 20, 388], [lx, 368], [lx + 20, 388]], '#444c60'); } mist(c, fr, 610, .75, -22);
+    const x = VW * .67 + sin(T * .45) * 46, d = cos(T * .45) >= 0 ? 1 : -1, w = T * 5; for (let i = 0; i < 9; i++) { const q = VW * .54 + i * 47; c.globalAlpha = .5; for (const k of [-4, 4]) oval(c, q + k, 716 + (i % 2) * 13, 3.6, 6.5, '#4b5160', .2 + k * .04); } c.globalAlpha = 1; shadow(c, x, 708, 76);
+    sheep(c, { x, y: 706 - abs(cos(w)) * 4, s: 1.34, dir: d, tilt: .1, look: [.8, .8], eyes: 'open', feet: [[-13 + sin(w) * 9, -max(0, cos(w)) * 8], [13 - sin(w) * 9, -max(0, -cos(w)) * 8]], scarf: e.cold, armL: [-44, -58], armR: [62, -86],
+      hat: c => { oval(c, 30, -22, 18, 6, S('#8a6a4a'), .15); oval(c, -29, -22, 17, 6, S('#8a6a4a'), -.15); c.fillStyle = S('#b08a5e'); c.beginPath(); c.moveTo(-31, -22); c.bezierCurveTo(-32, -62, 32, -62, 31, -22); c.fill(); for (const k of [-15, 0, 15]) line(c, [[k, -47], [k * 1.3, -25]], S('#8a6a4a'), 2.6); line(c, [[-27, -36], [27, -36]], S('#8a6a4a'), 2.6); oval(c, -5, -54, 9, 5, S('#e8546b'), .4); oval(c, 6, -54, 9, 5, S('#e8546b'), -.4); },
+      top: c => { line(c, [[62, -86], [76, -100]], '#7a4f33', 8); dot(c, 95, -119, 28, 'rgba(210,235,255,.5)'); c.strokeStyle = '#e2b84a'; c.lineWidth = 6; c.beginPath(); c.arc(95, -119, 28, 0, TAU); c.stroke(); line(c, [[80, -122], [90, -134]], 'rgba(255,255,255,.9)', 4); } });
+    mist(c, fr, 745, .7, 30); mist(c, fr, 655, .3, -26);
+  },
+
+  nebelmeer(c, e) {      // frei nach dem „Wanderer über dem Nebelmeer“
+    const n = e.phase === 'nacht', fr = n ? '92,104,146' : e.phase === 'tag' ? '238,243,246' : '236,196,186'; c.fillStyle = vgrad(c, 0, 560, ...(n ? ['#0d1336', '#2b3568', '#5c6892'] : e.phase === 'tag' ? ['#7fa9cf', '#c5dae8', '#f2ead9'] : ['#5b5a98', '#d98f97', '#ffd9b0'])); c.fillRect(0, 0, VW, H); if (n) stars(c, 110);
+    skyLight(c, e, VW * .86, 170, 40); alps(c, 500, 190, 63, K('#a9b9d3'), K('#9aabc8'), K('#ffffff')); mist(c, fr, 480, .95, 7, 100); c.fillStyle = `rgba(${fr},.55)`; c.fillRect(0, 470, VW, H); alps(c, 610, 210, 77, K('#8396b5'), K('#7487a7'), K('#dfe8f2')); c.fillStyle = `rgba(${fr},.45)`; c.fillRect(0, 540, VW, H); mist(c, fr, 580, 1, -10, 90);
+    for (let i = 0; i < 9; i++) fir(c, VW * (.38 + .075 * i), 690 + 24 * rnd(i), 120 + 50 * rnd(i + 2), K('#5d7a78'), K('#526e6d')); mist(c, fr, 670, 1, 15, 100); mist(c, fr, 740, 1, -20, 110); c.fillStyle = `rgba(${fr},.85)`; c.fillRect(0, 735, VW, H);
+    const x = VW * .68; poly(c, [[x - 350, H], [x - 260, 850], [x - 190, 800], [x - 125, 722], [x - 62, 704], [x + 70, 700], [x + 122, 730], [x + 190, 790], [x + 290, 850], [x + 360, H]], K('#6e6a72')); poly(c, [[x + 70, 700], [x + 122, 730], [x + 190, 790], [x + 290, 850], [x + 360, H], [x + 90, H], [x + 30, 780]], K('#58555f')); poly(c, [[x - 125, 722], [x - 62, 704], [x + 70, 700], [x + 40, 716], [x - 60, 722]], K('#8a868f')); shadow(c, x, 706, 66, .3);
+    sheep(c, { x, y: 706, s: 1.36, back: true, scarf: true, blow: .8, hat: e.cold ? c => { c.fillStyle = S('#e8546b'); c.beginPath(); c.moveTo(-31, -10); c.bezierCurveTo(-34, -56, 34, -56, 31, -10); c.fill(); box(c, -33, -16, 66, 13, 6, S('#fff1df')); dot(c, 0, -48, 9, S('#fff1df')); } : null, tilt: sin(T * .8) * .015, ear: sin(T * 5) * .04, feet: [[-16, 0], [22, -10]], armL: [-44, -62], armR: [56, -80], top: c => { line(c, [[56, -86], [66, 6]], S('#7a4f33'), 5.5); } });
+    mist(c, fr, 815, .8, 26, 80);
+  },
+
+  /* ----- Regen ----- */
+  bushalt(c, e) {
+    const n = e.phase === 'nacht'; sky(c, e, 'grau'); clouds(c, 8, 60, 170, 500, 9, ...greyClouds(e), .9, 212); hill(c, 545, 20, 5, K('#8fae8c'), K('#7c9d7c')); basilica(c, VW * .47, 612, .62, true); rain(c, e, 1, 170, 15, .3); village(c, e, 640);
+    c.fillStyle = K('#a9b0ba'); c.fillRect(0, 634, VW, H); c.fillStyle = vgrad(c, 700, H, K('#6b7484'), K('#525b6b')); c.fillRect(0, 712, VW, H); box(c, 0, 704, VW, 12, 0, K('#c9d0d8')); for (let i = 0; i < VW / 130; i++) box(c, i * 130, 782, 70, 8, 3, 'rgba(255,255,255,.45)');
+    const x = VW * .68, y = 696; box(c, x - 170, 420, 340, 270, 6, n ? 'rgba(120,150,190,.3)' : 'rgba(205,228,242,.5)'); line(c, [[x - 140, 650], [x - 60, 450]], 'rgba(255,255,255,.35)', 12); line(c, [[x + 70, 650], [x + 140, 470]], 'rgba(255,255,255,.3)', 8); glow(c, x, 440, 230, '255,225,150', .4);
+    box(c, x + 58, 640, 100, 12, 4, K('#a8754c')); for (const k of [70, 140]) box(c, x + k, 650, 8, 44, 2, K('#444c60')); const sx = x - 215; box(c, sx - 4, 430, 8, 268, 3, K('#444c60')); dot(c, sx, 424, 34, '#ffd45e'); dot(c, sx, 424, 27, '#3f8f5a'); c.fillStyle = '#ffd45e'; c.font = '800 38px system-ui, sans-serif'; c.textAlign = 'center'; c.fillText('H', sx, 438); c.textAlign = 'left';
+    const p = T % 13, bus = p < 2.6, bx = VW + 340 - p / 2.6 * (VW + 900), wet = bus && abs(bx - x) < 260, tap = sin(T * 4) > 0 ? -5 : 0; shadow(c, x - 30, y + 4, 74);
+    sheep(c, { x: x - 30, y: y + 2, s: 1.32, boots: true, scarf: e.cold, look: [p > 10.5 || p < 1.3 ? 1 : sin(T * .5) * .9, 0], eyes: wet ? 'wide' : 'open', mouth: wet ? 'o' : 'smile', feet: [[-16, 0], [17, tap]], armL: [-46, -62], armR: [44, -62 + sin(T * 2) * 2], top: c => { line(c, [[52, -66], [62, 0]], '#5a4a52', 5); c.fillStyle = S('#e8546b'); c.beginPath(); c.moveTo(51, -60); c.quadraticCurveTo(42, -30, 59, -8); c.quadraticCurveTo(72, -34, 58, -61); c.fill(); } });
+    for (const k of [-166, 158]) box(c, x + k, 414, 9, 284, 2, K('#444c60')); box(c, x - 196, 396, 392, 22, 8, K('#4f6a8f')); for (let i = 0; i < 9; i++) { const f = (T * 1.2 + rnd(i)) % 1; dot(c, x - 184 + i * 46, 420 + f * f * 280, 3, `rgba(214,232,252,${1 - f * .5})`); }
+    const qx = VW * .5 + (T * 5) % 130; c.strokeStyle = S('#d9b98a'); c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(qx - 20, 700); c.lineTo(qx + 20 + sin(T * 2) * 3, 700); c.lineTo(qx + 26, 686); c.stroke(); dot(c, qx - 2, 686, 15, S('#b0733f')); c.strokeStyle = S('#8a5530'); c.lineWidth = 3; c.beginPath(); c.arc(qx - 2, 686, 8, 0, 5); c.stroke();
+    rain(c, e, 500, 210, 30, .5, H, { x, r: 192, y: 400 });
+    if (bus) { const b = c => { box(c, bx - 230, 560, 460, 176, 26, S('#ffb347')); box(c, bx - 230, 662, 460, 18, 0, S('#fff4e2')); for (let i = 0; i < 5; i++) box(c, bx - 208 + i * 86, 582, 74, 60, 9, '#ffe9b0'); for (let i = 1; i < 5; i += 2) { wool(c, bx - 171 + i * 86, 626, 11, 9, 7, 8); oval(c, bx - 171 + i * 86, 618, 9, 10, S('#6b5560')); } for (const k of [-140, 140]) { dot(c, bx + k, 738, 32, '#33364a'); dot(c, bx + k, 738, 14, '#c3cad6'); } dot(c, bx - 224, 690, 10, '#fff6c9'); glow(c, bx - 260, 690, 90, '255,240,180', .6); }; b(c);
+      for (let i = 0; i < 18; i++) { const f = (T * 2.2 + rnd(i)) % 1; oval(c, bx + 120 + f * 130 + rnd(i + 3) * 60, 750 - sin(f * PI) * 95 * rnd(i + 8), 5, 8, `rgba(214,232,252,${1 - f})`); } }
+  },
+
+  schiffchen(c, e) {
+    sky(c, e, 'grau'); clouds(c, 8, 60, 170, 500, 8, ...greyClouds(e), .9, 262); const m = panorama(c, e); hill(c, 556, 16, 2.4, K(m[0]), K(m[1])); house(c, VW * .5, 584, 130, 88, { wood: true, lit: true, cold: e.cold }); for (const [k, h] of [[.84, 260], [.93, 320], [.4, 170]]) tree(c, VW * k, 602, h, e.cold, floor(k * 40), sin(T * 1.2 + k * 9)); hill(c, 592, 9, 4, K(m[1]), K(m[2])); rain(c, e, 1, 170, 16, .3);
+    const x = VW * .72, by = z => 664 + sin(z * .006 + .6) * 10; shadow(c, x, 628, 80);
+    const p = (T % 6) / 6, joy = p > .3 && p < .8, h = joy ? abs(sin(T * 5)) * 18 : 0; sheep(c, { x, y: 628 - h, s: 1.24, boots: true, scarf: e.cold, look: [-.8, .7], eyes: joy ? 'happy' : 'open', mouth: joy ? 'big' : 'smile', armL: joy ? [-56, -136] : [-56, -56], armR: joy ? [56, -136] : [48, -60],
+      hat: c => { oval(c, 0, -19, 44, 11, S('#e0ac2f')); c.fillStyle = S('#ffc94a'); c.beginPath(); c.moveTo(-30, -20); c.bezierCurveTo(-30, -62, 30, -62, 30, -20); c.fill(); c.strokeStyle = S('#e0ac2f'); c.lineWidth = 3; c.beginPath(); c.moveTo(0, -50); c.lineTo(0, -22); c.stroke(); } });
+    // Bach
+    c.fillStyle = vgrad(c, 640, 735, K('#8fc7de'), K('#4f94bd')); c.beginPath(); c.moveTo(0, by(0) - 26); for (let z = 0; z <= VW + 30; z += 30) c.lineTo(z, by(z) - 26); for (let z = VW + 30; z >= 0; z -= 30) c.lineTo(z, by(z) + 62); c.fill(); for (let i = 0; i < 26; i++) { const z = VW - scroll(rnd(i), 70), l = 18 + 30 * rnd(i + 2); line(c, [[z, by(z) - 14 + 66 * rnd(i + 4)], [z + l, by(z + l) - 14 + 66 * rnd(i + 4)]], 'rgba(255,255,255,.45)', 2.6); }
+    for (let i = 0; i < 12; i++) { const f = (T * 1.1 + rnd(i)) % 1, z = VW * rnd(i + floor(T * 1.1 + rnd(i)) * 3); c.strokeStyle = `rgba(255,255,255,${.7 * (1 - f)})`; c.lineWidth = 2; c.beginPath(); c.ellipse(z, by(z) + 40 * rnd(i + 6) - 8, 4 + f * 19, 1 + f * 5, 0, 0, TAU); c.stroke(); }
+    ['#ffffff', '#ffd45e', '#ff9db4', '#9ee6a8'].forEach((col, i) => { const z = VW - scroll(i / 4 + .1, 46), y = by(z) + 4 + sin(T * 3 + i) * 3; c.save(); c.translate(z, y); c.rotate(sin(T * 2.4 + i) * .09); oval(c, 0, 11, 42, 5, 'rgba(20,50,90,.25)'); poly(c, [[-15, -8], [2, -46], [17, -8]], S(col)); poly(c, [[2, -46], [17, -8], [4, -8]], 'rgba(60,70,110,.18)'); poly(c, [[-42, -16], [42, -16], [27, 11], [-27, 11]], S(col)); poly(c, [[-42, -16], [0, -4], [42, -16], [27, 11], [-27, 11]], 'rgba(60,70,110,.12)'); c.restore(); });
+    const fx = VW * .54, fy = by(fx) - 32, q = (T * 1.6) % 5 < .8 ? 5 : 0; oval(c, fx, fy + 8, 52, 14, K('#8b93a0')); const gr = S('#7cc96b'); oval(c, fx, fy - 12, 25, 18, gr); oval(c, fx, fy - 3, 11 + q, 8 + q * .7, S('#d8f0b8')); for (const k of [-1, 1]) { oval(c, fx + k * 21, fy, 14, 7, S('#5fae56')); dot(c, fx + k * 11, fy - 30, 9, gr); dot(c, fx + k * 11, fy - 31, 5.5, '#fff'); dot(c, fx + k * 11 + 1.5, fy - 31, 3, '#2b2228'); } c.strokeStyle = '#33462d'; c.lineWidth = 2.6; c.beginPath(); c.arc(fx, fy - 20, 10, .1 * PI, .9 * PI); c.stroke();
+    grass(c, 60, 755, 890, K(m[2]), .5, 12); rain(c, e, 500, 230, 30, .5);
+  },
+
+  /* ----- Schnee ----- */
+  schlitten(c, e) {
+    const cl = e.phase === 'nacht' ? ['#5a6588', '#3d476b'] : e.phase === 'tag' ? ['#f5f8fa', '#cad7e3'] : ['#d5c2cb', '#9a93b0']; sky(c, e, 'hell'); clouds(c, 6, 50, 170, 460, -12, ...cl, .8, 312); alps(c, 540, 220, 19, K('#b3c4dc'), K('#a2b5d0'), K('#ffffff')); snowfall(c, e, 1, 140, 2.2, .75);
+    const ln = (x, o) => o + (x - VW * .67) * .11; const slope = (o, a, b) => { c.fillStyle = vgrad(c, o - 80, o + 260, K(a), K(b)); c.beginPath(); c.moveTo(0, ln(0, o)); c.lineTo(VW, ln(VW, o)); c.lineTo(VW, H); c.lineTo(0, H); c.fill(); };
+    slope(600, '#e9f1f8', '#d8e4ef'); for (let i = 0; i < 11; i++) { const x = scroll(i / 11 + rnd(i) * .05, 90); fir(c, x, ln(x, 610), 120 + 60 * rnd(i), K('#5f8a78'), K('#527b6a'), true, -.8); }
+    slope(650, '#f7fbff', '#dbe6f1'); for (let i = 0; i < 5; i++) { const x = scroll(i / 5 + rnd(i + 9) * .08, 260); fir(c, x, ln(x, 664), 230 + 70 * rnd(i + 5), K('#4f7d6b'), K('#43705e'), true, -1.2); } slope(700, '#ffffff', '#d3e0ee');
+    const x = VW * .67, b = (T * .9) % 3, air = b < .75 ? sin(b / .75 * PI) * 48 : 0, y = 716 - air; for (let i = 0; i < 24; i++) { const px = scroll(rnd(i), 430), py = ln(px, 712) + 170 * rnd(i + 4); oval(c, px, py, 26, 4, K('#c5d6e6'), .11); } line(c, [[0, ln(0, 722)], [x - 60, ln(x - 60, 722)]], K('#bccfe1'), 5); oval(c, x, ln(x, 726), 118, 9, 'rgba(60,90,130,.22)', .11);
+    if (air < 6) for (let i = 0; i < 22; i++) { const f = (T * 2.4 + rnd(i)) % 1; dot(c, x - 85 - f * 150 * (.5 + rnd(i + 1)), y - 4 - sin(f * PI) * 60 * rnd(i + 2) - f * 12, 8 * (1 - f) + 2, `rgba(255,255,255,${1 - f})`); }
+    c.save(); c.translate(x, y); c.rotate(.11 - (air > 0 ? cos(b / .75 * PI) * .12 : 0)); for (const k of [-52, 40]) line(c, [[k, -4], [k + 6, -32]], '#7a4f33', 7); c.strokeStyle = '#a8754c'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(-92, 0); c.lineTo(72, 0); c.quadraticCurveTo(114, -4, 104, -46); c.stroke(); box(c, -86, -42, 176, 13, 5, '#c98a55');
+    sheep(c, { x: -14, y: -6, s: 1.26, tilt: -.06, hat: 'beanie', scarf: true, blow: -1, eyes: air > 12 ? 'wide' : 'happy', mouth: 'big', look: [.7, 0], ear: sin(T * 14) * .07, feet: [[34, -30], [58, -32]], armL: air > 8 ? [-60, -138] : [26, -64], armR: air > 8 ? [60, -138] : [62, -66], top: c => { if (air <= 8) line(c, [[44, -65], [92, -38]], '#e8546b', 4); } }); c.restore(); snowfall(c, Object.assign({}, e, { wind: e.wind + 70 }), 300, 120, 3.8, .85); snowfall(c, Object.assign({}, e, { wind: e.wind + 120 }), 700, 60, 6, .9);
+  },
+
+  schaufeln(c, e) {
+    const cl = e.phase === 'nacht' ? ['#5a6588', '#3d476b'] : e.phase === 'tag' ? ['#f5f8fa', '#cad7e3'] : ['#d5c2cb', '#9a93b0']; sky(c, e, 'hell'); clouds(c, 7, 50, 170, 480, 5, ...cl, .8, 392); hill(c, 540, 22, 1, K('#e9f1f8'), K('#d8e4ef')); basilica(c, VW * .5, 610, .7, true); snowfall(c, e, 1, 150, 2.2, .75); village(c, e, 652, true); house(c, VW * .735, 652, 270, 190, { wall: '#f3dcb8', shutter: '#5b8a5a', lit: true, snow: true, cold: true });
+    c.fillStyle = vgrad(c, 640, H, K('#ffffff'), K('#d3e0ee')); c.fillRect(0, 648, VW, H); poly(c, [[VW * .72, 650], [VW * .75, 650], [VW * .79, H], [VW * .6, H]], K('#aeb6c1')); for (let i = 0; i < 9; i++) oval(c, VW * (.715 + .004 * i) - i * 3, 664 + i * 14, 16 + i * 2, 3.6, K('#98a1ae'));
+    const p = (T % 2.6) / 2.6, dig = step(0, .3, p), lift = step(.36, .56, p) * (1 - step(.76, 1, p)), x = VW * .72, y = 704, pile = VW * .575; const mound = (mx, w, h) => { c.fillStyle = vgrad(c, 712 - h, 720, K('#ffffff'), K('#c9d8e7')); c.beginPath(); c.moveTo(mx - w, 716); c.bezierCurveTo(mx - w * .6, 714 - h * 1.1, mx + w * .5, 714 - h * 1.35, mx + w, 716); c.fill(); }; mound(pile, 128, 104); mound(pile + 70, 80, 52);
+    if (p > .5 && p < .92) { const f = (p - .5) / .42; for (let i = 0; i < 12; i++) { const px = lerp(x - 118, pile + 10 + rnd(i) * 40, f) + (rnd(i + 3) - .5) * 40 * (1 - f), py = lerp(565, 628, f) - sin(f * PI) * (80 + 40 * rnd(i)); dot(c, px, py, 7 + 7 * rnd(i + 5), '#fff'); } } shadow(c, x, y + 4, 78, .16);
+    const hx = -46 - lift * 10, hy = -56 - lift * 48, bx = lerp(-92, -100, lift), by = lerp(-6 - dig * 2, -118, lift); sheep(c, { x: x - lift * 6, y, s: 1.34, hat: 'beanie', scarf: true, tilt: -.1 * dig + lift * .12, look: [-1, lift > .5 ? -.2 : .8], eyes: lift > .4 ? 'happy' : 'open', mouth: lift > .4 ? 'big' : 'smile', armL: [hx, hy], armR: [14, -66 - lift * 8],
+      mid: c => { line(c, [[34, -72 - lift * 2], [bx, by]], S('#a8754c'), 6.5); }, top: c => { c.save(); c.translate(bx, by); c.rotate(lerp(.45, -.1, lift)); box(c, -40, -7, 44, 15, 4, S('#e8546b')); if (p > .22 && p < .52) { oval(c, -18, -11, 21, 12, '#ffffff'); } c.restore(); } });
+    for (let i = 0; i < 2; i++) { const rx = VW * .84 + i * 40, ry = 700 + i * 8, h = (T * 1.1 + i) % 2.4 < .4 ? 7 : 0; oval(c, rx, ry - 14 - h, 14, 12, S('#a0765a')); oval(c, rx - 3, ry - 11 - h, 9, 8, S('#e8683f')); dot(c, rx - 7, ry - 27 - h, 9, S('#a0765a')); dot(c, rx - 10, ry - 28 - h, 2, '#222'); poly(c, [[rx - 15, ry - 28 - h], [rx - 23, ry - 25 - h], [rx - 15, ry - 23 - h]], '#ffb347'); line(c, [[rx - 3, ry - 3 - h], [rx - 3, ry + 2]], '#6b4c3b', 2.4); line(c, [[rx + 4, ry - 3 - h], [rx + 4, ry + 2]], '#6b4c3b', 2.4); }
+    snowfall(c, e, 300, 120, 3.6, .85); snowfall(c, e, 700, 70, 6, .9);
+  },
+
+  /* ----- Glätte ----- */
+  eisstock(c, e) {
+    sky(c, e, 'hell'); clouds(c, 8, 50, 170, 480, 7, ...greyClouds(e), .7, 412); alps(c, 530, 200, 47, K('#a5b7d2'), K('#94a8c6'), K('#ffffff')); hill(c, 545, 18, 3, K('#c5d2ca'), K('#b2c2ba')); rain(c, e, 4, 120, 10, .35);
+    for (let i = 0; i < 14; i++) fir(c, VW * (i / 13) + rnd(i) * 30, 604, 110 + 60 * rnd(i + 2), K('#6d9184'), K('#5f8376'), true); const hx = VW * .87; house(c, hx, 616, 170, 104, { wood: true, wall: '#e6d2b5', lit: true, snow: true, cold: true, roof: '#7a5140' });
+    c.fillStyle = vgrad(c, 606, H, K('#cfeaf6'), K('#a5d3ea'), K('#8abfdd')); c.fillRect(0, 612, VW, H); box(c, 0, 606, VW, 12, 6, K('#f7fcff')); for (let i = 0; i < 20; i++) { const x = VW * rnd(i + 3), y = 630 + 230 * rnd(i + 8); line(c, [[x, y], [x + 60, y - 9]], 'rgba(255,255,255,.5)', 3); } for (const y of [668, 742]) box(c, VW * .46, y, VW * .5, 4, 2, 'rgba(91,155,216,.6)');
+    const tx = VW * .895; c.strokeStyle = 'rgba(232,84,107,.55)'; c.lineWidth = 5; for (const r of [70, 40]) { c.beginPath(); c.ellipse(tx, 706, r, r * .3, 0, 0, TAU); c.stroke(); } box(c, tx - 9, 694, 18, 15, 3, K('#a8754c'));
+    const stock = (x, y, col) => { oval(c, x, y + 4, 31, 8, 'rgba(30,70,110,.25)'); box(c, x - 28, y - 11, 56, 14, 6, S('#5a4a52')); box(c, x - 25, y - 18, 50, 10, 5, S(col)); line(c, [[x, y - 18], [x + 3, y - 52]], S('#a8754c'), 7); dot(c, x + 3, y - 54, 5, S('#e8546b')); }; stock(tx + 62, 696, '#7cc96b'); stock(tx - 78, 724, '#ffd45e');
+    const p = (T % 9) / 9, x = VW * .585, sw = p < .22 ? sin(p / .22 * PI * 1.5) : 0, f = clamp((p - .2) / .38, 0, 1), sl = 1 - (1 - f) ** 2.4, sx = lerp(x + 78, tx - 24, sl), win = p > .58 && p < .93, back = p >= .93; const h = win ? abs(sin(T * 6)) * 22 : 0; shadow(c, x, 712, 74, .15);
+    if (p > .2 && !back) { c.globalAlpha = .5 * (1 - step(.7, .9, p)); line(c, [[x + 78, 714], [sx, 712]], '#fff', 5); c.globalAlpha = 1; stock(sx, 710, '#5b9bd8'); }
+    const ax = p < .2 ? 38 - sw * 44 : back ? 40 : 66, ay = p < .2 ? -48 + abs(sw) * 8 : back ? -48 : -66 - 40 * (1 - step(.2, .35, p)); if (p <= .2 || back) stock(x + ax * 1.3, 710 - abs(sw) * 16, '#5b9bd8');
+    sheep(c, { x: x + (p > .2 && p < .5 ? 10 : 0), y: 708 - h, s: 1.32, hat: 'beanie', scarf: true, tilt: win ? 0 : .1 + .1 * step(.12, .22, p) * (1 - step(.4, .55, p)), look: [1, p < .2 ? .5 : 0], eyes: win ? 'happy' : f > 0 && f < 1 ? 'wide' : 'open', mouth: win ? 'big' : f > 0 && f < 1 ? 'o' : 'smile', feet: [[-22, 0], [22, 0]], armL: win ? [-56, -140] : [-54, -74], armR: win ? [56, -140] : [ax, ay] }); rain(c, e, 900, 150, 17, .55);
+  },
+
+  streuen(c, e) {
+    sky(c, e, 'hell'); clouds(c, 8, 50, 170, 480, 7, ...greyClouds(e), .75, 512); hill(c, 545, 20, 2, K('#c5d2ca'), K('#b2c2ba')); basilica(c, VW * .52, 628, .8, true); rain(c, e, 4, 130, 11, .35); village(c, e, 646); for (const k of [.05, .21, .37, .93]) { c.fillStyle = 'rgba(222,243,255,.95)'; for (let i = 0; i < 11; i++) { const w = 210, t = i / 10 - .5, y = 646 - 160 - w * .3 * (1 - abs(t) * 2) + 14, l = 13 + 15 * rnd(i + k * 50); c.beginPath(); c.moveTo(VW * k + t * w - 4, y); c.lineTo(VW * k + t * w + 4, y); c.lineTo(VW * k + t * w, y + l); c.fill(); } }
+    c.fillStyle = vgrad(c, 640, H, K('#c6dbe7'), K('#9dbdd1')); c.fillRect(0, 642, VW, H); for (let i = 0; i < 24; i++) { const x = VW * rnd(i + 5), y = 660 + 200 * rnd(i + 9); line(c, [[x, y], [x + 70, y - 8]], 'rgba(255,255,255,.6)', 4); } for (let i = 0; i < 6; i++) oval(c, VW * (.42 + .1 * i), 690 + 46 * rnd(i), 86, 11, 'rgba(255,255,255,.28)');
+    const wx = VW * .85; poly(c, [[wx - 34, 706], [wx, 610], [wx + 34, 706]], '#ffd45e'); c.strokeStyle = '#e8546b'; c.lineWidth = 6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(wx - 30, 702); c.lineTo(wx, 616); c.lineTo(wx + 30, 702); c.closePath(); c.stroke(); box(c, wx - 4, 648, 8, 28, 4, '#33262d'); dot(c, wx, 687, 5, '#33262d');
+    const P = 7, p = T % P, slip = p > 4.3 && p < 6, sq = slip ? (p - 4.3) / 1.7 : 0, sw = sin(T * 3.4), thr = max(0, cos(T * 3.4)) * (slip ? 0 : 1), x = VW * .67 + sin(T * .3) * 22, wob = slip ? sin(sq * PI * 5) * (1 - sq) : 0; for (let i = 0; i < 60; i++) dot(c, VW * .5 + rnd(i) * VW * .22, 706 + 42 * rnd(i + 7), 2.6, K('#8a6f58')); shadow(c, x, 710, 76, .16);
+    if (!slip) for (let i = 0; i < 20; i++) { const f = (T * .54 + rnd(i) * .3) % 1; if (f < .8) { const q = f / .8; dot(c, x - 78 - q * 135 * (.6 + .6 * rnd(i + 2)), 590 - sin(q * PI) * 36 + q * q * 128, 3, '#7d624c'); } }
+    sheep(c, { x: x + wob * 16, y: 708, s: 1.32, hat: 'beanie', scarf: true, tilt: wob * .3, look: [slip ? 0 : -.8, .4], eyes: slip ? 'wide' : 'open', mouth: slip ? 'o' : 'smile', feet: slip ? [[-22 - wob * 26, -abs(wob) * 11], [22 + wob * 26, 0]] : null, armL: slip ? [-66, -112 - wob * 34] : [-46 - thr * 20, -70 - sw * 12], armR: slip ? [62, -92 + wob * 30] : [48, -66],
+      top: c => { const ax = slip ? 62 : 48, ay = slip ? -92 + wob * 30 : -66; c.strokeStyle = '#8b93a7'; c.lineWidth = 3; c.beginPath(); c.arc(ax, ay + 21, 19, PI, TAU); c.stroke(); poly(c, [[ax - 21, ay + 20], [ax + 21, ay + 20], [ax + 16, ay + 56], [ax - 16, ay + 56]], S('#5b9bd8')); oval(c, ax, ay + 20, 21, 5.5, S('#8a6f58')); } }); rain(c, e, 900, 160, 17, .55);
+  },
+
+  /* ----- Gewitter ----- */
+  bett(c, e) {
+    const f = flash(), j = calm.matches ? 9 : T % 7.5, hide = j < 2.6 ? step(.05, .25, j) * (1 - step(1.7, 2.6, j)) : 0; c.fillStyle = vgrad(c, 0, 640, '#3c4478', '#565f98'); c.fillRect(0, 0, VW, H); for (let r = 0; r < 7; r++) for (let i = 0; i < VW / 120 + 1; i++) dot(c, i * 120 + (r % 2) * 60, 50 + r * 92, 5, 'rgba(255,240,200,.16)');
+    stormWindow(c, e, f, VW * .43, 130, VW * .2, 330, '#7a63d8', '#6650bf'); c.fillStyle = vgrad(c, 640, H, '#8a6148', '#63442f'); c.fillRect(0, 640, VW, H); box(c, 0, 630, VW, 14, 0, '#2f3564');
+    const x = VW * .77, y = 712; oval(c, x, y + 8, 290, 24, 'rgba(18,20,50,.4)'); box(c, x - 206, 330, 412, 330, 34, '#a8754c'); box(c, x - 184, 354, 368, 280, 24, '#c98a55'); c.fillStyle = '#a8754c'; c.font = '48px system-ui'; for (const k of [-110, 110]) { dot(c, x + k - 11, 396, 13, '#a8754c'); dot(c, x + k + 11, 396, 13, '#a8754c'); poly(c, [[x + k - 23, 402], [x + k + 23, 402], [x + k, 428]], '#a8754c'); }
+    const lx = VW * .965; box(c, lx - 60, 560, 120, 146, 8, '#a8754c'); box(c, lx - 50, 588, 100, 40, 5, '#c98a55'); dot(c, lx, 608, 5, '#ffd45e'); box(c, lx - 5, 506, 10, 48, 3, '#e2b84a'); glow(c, lx, 480, 330 + sin(T * 3) * 5, '255,205,120', .5); poly(c, [[lx - 26, 440], [lx + 26, 440], [lx + 46, 510], [lx - 46, 510]], '#ffe6a8');
+    c.fillStyle = vgrad(c, 440, 560, '#ffffff', '#dfe3f3'); c.beginPath(); c.roundRect(x - 128, 446, 256, 130, 46); c.fill();
+    // Schaf taucht beim Blitz unter die Decke
+    const up = hop > 0 ? sin((1 - hop) * PI) * 40 : 0, hy = 540 + hide * 92 - up, s = 1.5; sheepHit = null; c.save(); c.beginPath(); c.rect(x - 220, 0, 440, 690); c.clip(); c.translate(x, hy); const p = c.getTransform().transformPoint(new DOMPoint(0, -10)); sheepHit = { x: p.x, y: p.y, r: 100 * c.canvas.height / H }; c.scale(s, s); wool(c, 0, 62, 40, 24, 18); head(c, { hat: 'sleep', look: [-.9, -.1], eyes: j < 3.6 && !calm.matches ? 'wide' : 'open', mouth: j < 3.6 && !calm.matches ? 'o' : 'smile', ear: hide * .1 }); c.restore();
+    const shake = hide * sin(T * 40) * 2.4, dy = 596 - hide * 12 + sin(T * 1.6) * 3; c.fillStyle = vgrad(c, 590, 720, '#6fa8e0', '#4a7fbd'); c.beginPath(); c.moveTo(x - 214 + shake, 716); c.lineTo(x - 206 + shake, dy + 34); c.quadraticCurveTo(x - 190, dy, x - 130, dy + 4); c.quadraticCurveTo(x + shake, dy - 24 - hide * 26, x + 130, dy + 4); c.quadraticCurveTo(x + 190, dy, x + 206 + shake, dy + 34); c.lineTo(x + 214 + shake, 716); c.fill();
+    c.strokeStyle = '#fff4e2'; c.lineWidth = 17; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 196 + shake, dy + 26); c.quadraticCurveTo(x - 180, dy + 5, x - 128, dy + 8); c.quadraticCurveTo(x + shake, dy - 18 - hide * 26, x + 128, dy + 8); c.quadraticCurveTo(x + 180, dy + 5, x + 196 + shake, dy + 26); c.stroke(); for (let i = 0; i < 9; i++) dot(c, x - 160 + i * 40, 650 + (i % 2) * 30, 8, '#ffe27a');
+    for (const k of [-50, 50]) dot(c, x + k, dy - 2 - hide * 14, 12, '#3f333a'); box(c, x - 226, 676, 24, 46, 8, '#8f6140'); box(c, x + 202, 676, 24, 46, 8, '#8f6140');
+    const tx = x + 142, ty = dy - 12; for (const k of [-15, 15]) dot(c, tx + k, ty - 47, 9, '#b98a5e'); dot(c, tx, ty - 34, 21, '#c99a6b'); oval(c, tx, ty - 28, 9, 7, '#f0dfc8'); for (const k of [-8, 8]) dot(c, tx + k, ty - 38, 2.8, '#33262d'); dot(c, tx, ty - 31, 3, '#33262d'); if (f > 0) { c.fillStyle = `rgba(200,210,255,${f * .14})`; c.fillRect(0, 0, VW, H); }
+  },
+
+  scheune(c, e) {
+    const f = flash(), n = e.phase === 'nacht', k = floor(T / 7.5); c.fillStyle = vgrad(c, 0, 620, n ? '#14183a' : '#363f61', n ? '#343a60' : '#8088a5'); c.fillRect(0, 0, VW, H); if (f > 0) { c.fillStyle = `rgba(205,212,255,${f * .4})`; c.fillRect(0, 0, VW, H); } bolt(c, VW * (.42 + .1 * rnd(k)), 170, k, f, 9, 42); clouds(c, 8, 60, 190, 520, 20, n ? '#454d70' : '#69728f', n ? '#282e4d' : '#414a69', .95, 612);
+    const save = [tints, cache]; tints = [[hex('#1c2540'), n ? .7 : .42]]; const ck = 'scheune' + n; cache = caches[ck] = caches[ck] || new Map(); const m = meadow(e); hill(c, 560, 20, 2, K('#7ba37c'), K('#6b936d')); for (let i = 0; i < 16; i++) { const x = VW * rnd(i + 5); fir(c, x, 582, 60 + 50 * rnd(i), K('#53806a'), K('#48745f'), false, 1.5 + sin(T * 3 + i)); } basilica(c, VW * .47, 604, .45, true); hill(c, 612, 14, 4, K(m[0]), K(m[1])); rain(c, Object.assign({}, e, { wind: 35 }), 1, 190, 17, .3); tree(c, VW * .5, 668, 190, e.cold, 5, 4 + sin(T * 4) * 3); c.fillStyle = vgrad(c, 650, H, K(m[1]), K(m[2])); c.fillRect(0, 662, VW, H);
+    const x = VW * .74, w = 260; box(c, x - w, 380, w * 2, 310, 0, K('#a34f43')); for (let i = 0; i < 14; i++) line(c, [[x - w + i * 40, 384], [x - w + i * 40, 688]], K('#8c4036'), 3); poly(c, [[x - w - 26, 390], [x - w * .62, 268], [x, 206], [x + w * .62, 268], [x + w + 26, 390]], K('#8c4036')); line(c, [[x - w - 28, 392], [x - w * .62, 268], [x, 204], [x + w * .62, 268], [x + w + 28, 392]], K('#6d5a58'), 20); dot(c, x, 300, 25, '#ffd77a'); line(c, [[x - 25, 300], [x + 25, 300]], K('#f0dfc8'), 5); line(c, [[x, 275], [x, 325]], K('#f0dfc8'), 5); [tints, cache] = save;
+    // warmes Tor mit Heu und Herde
+    box(c, x - 152, 406, 304, 288, 6, '#f0dfc8'); c.fillStyle = vgrad(c, 416, 690, '#8a5530', '#c98242'); c.fillRect(x - 140, 418, 280, 272); glow(c, x, 474, 250, '255,215,130', .85); line(c, [[x, 418], [x, 446]], '#4a4250', 3); box(c, x - 11, 446, 22, 30, 5, '#ffe9a8'); for (const [bx, by, bw] of [[x + 40, 626, 96], [x + 52, 566, 82], [x - 138, 634, 78]]) { box(c, bx, by, bw, 60, 9, '#e8c25a'); for (let i = 0; i < 6; i++) line(c, [[bx + 8 + i * bw / 6.5, by + 10 + rnd(i) * 10], [bx + 16 + i * bw / 6.5, by + 42]], '#d0a53f', 2.6); line(c, [[bx + bw * .5, by + 1], [bx + bw * .5, by + 59]], '#b98a3a', 3); }
+    const j = calm.matches ? 9 : T % 7.5, sc = j > .1 && j < 1.6; for (const [q, d] of [[-98, 1], [96, -1]]) { const sx = x + q, sy = 694 - (sc ? abs(sin(T * 14)) * 7 : 0); for (const z of [-14, -5, 8, 16]) box(c, sx + z, sy - 14, 6, 16, 2, '#5a4a52'); wool(c, sx, sy - 30, 21, 11, 12, 10); oval(c, sx + d * 28, sy - 34, 11, 13, '#6b5560'); for (const z of [-4, 4]) { dot(c, sx + d * 28 + z, sy - 37, 3.4, '#fff'); dot(c, sx + d * 28 + z, sy - 37, 1.6, '#222'); } }
+    shadow(c, x, 700, 74, .3); sheep(c, winter(e, { x: x + (sc ? sin(T * 40) * 1.6 : 0), y: 698, s: 1.24, look: [-.9, -.5], eyes: sc ? 'wide' : 'open', mouth: sc ? 'o' : 'smile', armL: sc ? [-22, -112] : [-46, -64], armR: sc ? [22, -112] : [46, -64] })); for (const d of [-1, 1]) { const dx = x + d * 212; box(c, dx - 58, 410, 116, 284, 4, '#7d382f'); c.lineWidth = 8; c.strokeStyle = '#d8c4aa'; c.strokeRect(dx - 52, 417, 104, 270); line(c, [[dx - 50, 420], [dx + 50, 684]], '#d8c4aa', 7); }
+    for (let i = 0; i < 4; i++) { const q = VW * (.42 + i * .16), z = 718 + 16 * rnd(i); oval(c, q, z, 70, 9, 'rgba(150,175,215,.5)'); } rain(c, Object.assign({}, e, { wind: 35, amount: max(.6, e.amount) }), 500, 260, 30, .45, H, { x, r: 150, y: 400 });
+  },
+
+  /* ----- Sturm ----- */
+  waesche(c, e) {
+    const n = e.phase === 'nacht', q = whiteClouds(e); sky(c, e, 'klar'); if (n) stars(c, 80); clouds(c, 5, 80, 180, 400, 80, ...q, .85, 712); clouds(c, 4, 210, 320, 250, 135, ...q, .9, 740); const m = panorama(c, e); hill(c, 580, 20, 2, K(m[0]), K(m[1])); house(c, VW * .5, 640, 190, 130, { wood: true, cold: e.cold, lit: e.phase !== 'tag' }); hill(c, 636, 10, 3, K(m[1]), K(m[2])); grass(c, 130, 675, 890, K(m[2]), 1.7, 90);
+    const a = VW * .555, b = VW * .955, top = 432, ly = x => top + sin((x - a) / (b - a) * PI) * 26 + sin(T * 5 + x * .02) * 3; for (const p of [a, b]) { box(c, p - 7, 412, 14, 292, 4, K('#8a5f3b')); box(c, p - 30, 420, 60, 9, 3, K('#8a5f3b')); }
+    const L = []; for (let i = 0; i <= 24; i++) { const x = lerp(a, b, i / 24); L.push([x, ly(x)]); } line(c, L, '#f5f0e6', 3);
+    const cloth = (x, w, h, col, st) => { const N = 8, up = i => .55 + .3 * sin(T * 6 + i * .5 + x); const E = []; for (let i = 0; i <= N; i++) { const t = i / N * h, d = up(i * .3); E.push([sin(d) * t + sin(T * 9 - i * .9 + x) * i * 1.3, cos(d) * t]); } c.fillStyle = S(col); c.beginPath(); c.moveTo(x, ly(x)); E.forEach(q => c.lineTo(x + q[0], ly(x) + q[1])); for (let i = N; i >= 0; i--) c.lineTo(x + w + E[i][0], ly(x + w) + E[i][1]); c.fill(); if (st) for (const z of [2, 4, 6]) line(c, [[x + E[z][0], ly(x) + E[z][1]], [x + w + E[z][0], ly(x + w) + E[z][1]]], S(st), 6); for (const z of [x + 5, x + w - 5]) box(c, z - 3, ly(z) - 9, 6, 17, 2, '#c98a55'); };
+    cloth(a + 34, 62, 104, '#ff9db4'); cloth(a + 122, 25, 62, '#ffd45e', '#e8546b'); cloth(a + 160, 25, 62, '#ffd45e', '#e8546b'); const gx = lerp(a, b, .52), S0 = 1.24, th = .95 + .16 * sin(T * 2.6) + .05 * sin(T * 7);
+    // Das Schaf klammert sich an die Leine und flattert mit
+    shadow(c, gx + 150, 712, 90, .14); c.save(); c.translate(gx, ly(gx)); c.rotate(-th); sheep(c, winter(e, { x: 0, y: 196 * S0, s: S0, look: [-.7, -.3], eyes: 'wide', mouth: 'big', scarf: true, blow: .4, ear: sin(T * 13) * .1, feet: [[-15 + sin(T * 9) * 9, 4], [17 + sin(T * 9 + 1.4) * 9, 0]], armL: [-20, -194], armR: [20, -194] })); c.restore(); cloth(b - 118, 84, 112, '#8fc9ff', '#ffffff');
+    const bx = a - 64; poly(c, [[bx - 46, 664], [bx + 46, 664], [bx + 36, 708], [bx - 36, 708]], K('#c98a55')); oval(c, bx - 10, 660, 26, 14, K('#fff4e2')); oval(c, bx + 17, 661, 22, 12, K('#9ee6a8')); for (let i = 0; i < 22; i++) { const w = VW + 100, x = (rnd(i + 12) * w + T * (330 + 200 * rnd(i))) % w - 50; oval(c, x, 300 + 420 * rnd(i + 4) + sin(T * 3 + i) * 34, 9, 4.5, K(['#e8973c', '#d9603f', '#c9a83f'][i % 3]), T * 5 + i); }
+  },
+
+  hutjagd(c, e) {
+    const n = e.phase === 'nacht', q = whiteClouds(e); sky(c, e, 'klar'); if (n) stars(c, 80); clouds(c, 5, 80, 190, 420, 70, ...q, .85, 812); clouds(c, 4, 210, 330, 260, 120, ...q, .9, 840); const m = panorama(c, e); hill(c, 580, 24, 3.7, K(m[0]), K(m[1]));
+    for (const [k, h] of [[.5, 230], [.79, 300], [.93, 210]]) { const x = VW * k, y = 600, ty = y - h; poly(c, [[x - 7, y], [x - 4, ty], [x + 4, ty], [x + 7, y]], K('#eef2f6')); c.save(); c.translate(x, ty); c.rotate(T * 3.2 + k * 9); for (let i = 0; i < 3; i++) { c.rotate(TAU / 3); poly(c, [[-4, 0], [-7, -h * .16], [0, -h * .48], [4, 0]], K('#ffffff')); } c.restore(); dot(c, x, ty, 7, K('#c9d3de')); }
+    c.fillStyle = vgrad(c, 612, H, K(m[1]), K(m[2])); c.fillRect(0, 620, VW, H); for (let i = 0; i < 4; i++) tree(c, scroll(i / 4 + .1, 120), 650, 190 + 50 * rnd(i), e.cold, i * 5 + 1, 6 + sin(T * 4 + i) * 3); for (let i = 0; i < 11; i++) box(c, scroll(i / 11, 240) - 6, 634, 12, 54, 4, K('#b98a5e')); box(c, 0, 648, VW, 8, 0, K('#b98a5e'));
+    c.strokeStyle = K(m[2]); c.lineWidth = 3; for (let i = 0; i < 60; i++) { const x = scroll(rnd(i), 240), y = 700 + 180 * rnd(i + 4); c.beginPath(); for (const k of [0, 7]) { c.moveTo(x + k, y); c.quadraticCurveTo(x + k + 4, y - 10, x + k + 16, y - 15); } c.stroke(); } for (let i = 0; i < 8; i++) { const x = (rnd(i) * (VW + 500) + T * (560 + 240 * rnd(i + 2))) % (VW + 500) - 250, y = 170 + 430 * rnd(i + 6); c.strokeStyle = `rgba(255,255,255,${n ? .22 : .55})`; c.lineWidth = 3; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 60, y - 16, x + 110, y + 16, x + 180, y); c.stroke(); }
+    const w = T * 9, x = VW * .62 + sin(T * .7) * 26, y = 702 - abs(sin(w)) * 17, leap = max(0, sin(T * .9 - .6)) ** 6 * 46, hx = x + 200 + sin(T * 1.3) * 36, hy = 470 + sin(T * 2.1) * 42 - leap * .5; shadow(c, x, 708, 74);
+    sheep(c, { x, y: y - leap, s: 1.32, tilt: .2, look: [1, -.7], eyes: leap > 20 ? 'wide' : 'open', mouth: 'big', scarf: true, blow: 1, ear: sin(T * 12) * .09, feet: [[sin(w) * 34 - 6, -max(0, cos(w)) * 24], [-sin(w) * 34 - 6, -max(0, -cos(w)) * 24]], armL: [56, -122 + sin(w) * 5], armR: [76, -128 - sin(w) * 5] });
+    c.save(); c.translate(hx, hy); c.rotate(sin(T * 3) * .5 + .2); const g1 = S('#4f8a72'); oval(c, 0, 12, 54, 13, S('#3f735e')); c.fillStyle = g1; c.beginPath(); c.moveTo(-32, 10); c.bezierCurveTo(-32, -44, -8, -34, 0, -28); c.bezierCurveTo(8, -34, 32, -44, 32, 10); c.fill(); box(c, -32, 0, 64, 10, 3, S('#e2b84a')); c.fillStyle = S('#fff4e2'); c.beginPath(); c.moveTo(24, 4); c.quadraticCurveTo(24, -42, 50, -56); c.quadraticCurveTo(48, -20, 30, 6); c.fill(); c.restore();       // Trachtenhut mit Feder
+    for (let i = 0; i < 22; i++) { const v = VW + 100, lx = (rnd(i + 12) * v + T * (330 + 200 * rnd(i))) % v - 50; oval(c, lx, 300 + 420 * rnd(i + 4) + sin(T * 3 + i) * 34, 9, 4.5, K(['#e8973c', '#d9603f', '#c9a83f'][i % 3]), T * 5 + i); }
+  },
+});
+/** Welche Szenen zu welchem Wetter gehören; angezeigt wird zufällig eine davon */
+const VARIANTS = {
+  sonne: ['wiese', 'radtour', 'picknick'], nacht: ['nacht', 'lagerfeuer', 'sternwarte'], leicht: ['leicht', 'ballon', 'gipfel'],
+  bedeckt: ['bedeckt', 'malen', 'stricken'], nebel: ['nebel', 'detektiv', 'nebelmeer'], regen: ['regen', 'bushalt', 'schiffchen'],
+  schnee: ['schnee', 'schlitten', 'schaufeln'], eis: ['eis', 'eisstock', 'streuen'], gewitter: ['gewitter', 'bett', 'scheune'], sturm: ['sturm', 'waesche', 'hutjagd'],
+};
+
+
+/* ---------- kleine Symbole in der Tagesleiste ---------- */
+function icon({ c, kind, night }, i) {
+  const z = c.canvas.width / 64; c.setTransform(z, 0, 0, z, 0, 0); c.clearRect(0, 0, 64, 54); const t = T + i * .6, w = '#ffffff', b = '#c9d8ec', cl = (x, y, s, dark) => cloud(c, x, y, s, dark ? '#c3cde0' : w, dark ? '#8e9cba' : b);
+  const mini = (x, y, r) => { if (night) { dot(c, x, y, r, '#fff0c2'); dot(c, x - r * .3, y - r * .2, r * .2, '#e6d5a4'); dot(c, x + r * .3, y + r * .3, r * .15, '#e6d5a4'); return; } c.save(); c.translate(x, y); c.rotate(t * .4); for (let k = 0; k < 8; k++) { c.rotate(TAU / 8); line(c, [[0, -r * 1.3], [0, -r * 1.65]], '#ffc94a', 2.6); } c.restore(); dot(c, x, y, r, '#ffdc6b'); };
+  const drops = (n, col, len) => { for (let k = 0; k < n; k++) { const f = (t * 1.3 + k * .37) % 1; c.globalAlpha = sin(f * PI); const x = 19 + k * 26 / (n - 1), y = 35 + f * 13; line(c, [[x, y], [x - 1.5, y + len]], col, 2.4); } c.globalAlpha = 1; };
+  if (kind === 'sonne') mini(32, 27, 13);
+  else if (kind === 'leicht') { mini(41, 19, 10); cl(28 + sin(t * .8) * 1.5, 36, 42); }
+  else if (kind === 'bedeckt') { cl(39 + sin(t * .7) * 2, 25, 36, true); cl(28 + sin(t * .7 + 2) * 1.5, 37, 44); }
+  else if (kind === 'nebel') { cl(32, 25, 40); for (let k = 0; k < 3; k++) { const x = sin(t + k * 1.5) * 3; line(c, [[15 + x + k * 2, 36 + k * 6], [47 + x - k, 36 + k * 6]], '#e4ebf5', 3); } }
+  else if (kind === 'regen') { drops(4, '#7fc3ff', 5); cl(32, 28, 44, true); }
+  else if (kind === 'schnee') { for (let k = 0; k < 4; k++) { const f = (t * .5 + k * .27) % 1; c.globalAlpha = sin(f * PI); dot(c, 18 + k * 9 + sin(t * 2 + k) * 2, 34 + f * 16, 2.4, '#fff'); } c.globalAlpha = 1; cl(32, 28, 44); }
+  else if (kind === 'eis') { drops(3, '#a8e6ff', 4); c.fillStyle = '#a8e6ff'; for (const k of [19, 27, 35, 43]) { c.beginPath(); c.moveTo(k - 3, 30); c.lineTo(k + 3, 30); c.lineTo(k, 40); c.fill(); } cl(32, 28, 44); }
+  else if (kind === 'gewitter') { drops(4, '#7fc3ff', 4); const a = calm.matches ? 1 : .55 + .45 * sin(t * 2); c.globalAlpha = a; poly(c, [[34, 27], [25, 41], [31.5, 41], [28, 52], [40, 37], [33, 37], [38, 27]], '#ffd45e'); c.globalAlpha = 1; cl(32, 27, 44, true); }
+  else if (kind === 'sturm') { for (let k = 0; k < 3; k++) { const x = sin(t * 2 + k) * 3, y = 17 + k * 10; c.strokeStyle = '#f2f6fd'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(12 + k * 4 + x, y); c.lineTo(40 - k * 3 + x, y); if (k !== 1) c.arc(40 - k * 3 + x, y + (k ? 5 : -5), 5, k ? -PI / 2 : PI / 2, k ? PI * .8 : -PI * .8, !k); else c.lineTo(50 + x, y); c.stroke(); } }
+}
+
+/* =====================================================================
+   6. SCHLEIFE, TON, START
+   ===================================================================== */
+function paint(c, e) {
+  const s = cv.height / H, name = VARIANTS[sceneGroup(e)][e.variant || 0]; VW = max(VIEW, WIDE[name] || 1050); const ox = clamp((CENTER[name] || .68) * VW - VIEW / 2, 0, VW - VIEW);
+  c.setTransform(s, 0, 0, s, -ox * s, 0); c.globalAlpha = 1; setTint(e); SCENES[name](c, e);
+}
+let last = performance.now(), acc = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = min(.05, (now - last) / 1000); last = now; acc += dt;
+  if (!env) return;
+  if (calm.matches) { T = 3.2; if (acc < .5 && fade >= 1 && hop <= 0 && H === goalH) return; } else T += dt;     // ruhige Darstellung: stehendes Bild
+  if (H !== goalH) { H = calm.matches || abs(goalH - H) < .3 ? goalH : lerp(H, goalH, 1 - Math.exp(-dt * 7)); setView(); }
+  hop = max(0, hop - dt * 2); fade = min(1, fade + dt / .7);
+  if (fade < 1 && prevEnv) { paint(g, prevEnv); paint(og, env); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = step(0, 1, fade); g.drawImage(off, 0, 0); g.globalAlpha = 1; } else { prevEnv = null; paint(g, env); }
+  if (acc > .033) { icons.forEach(icon); hourIcons.forEach(icon); acc = 0; }
+}
+let actx = null;
+function baa() {      // „Määäh“ aus dem Spiel
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime, dur = .5, vol = .22, f = 245, end = t + dur, v = actx.createOscillator(), lfo = actx.createOscillator(), vib = actx.createGain(), trem = actx.createGain(), td = actx.createGain(), en = actx.createGain();
+    v.type = 'sawtooth'; v.frequency.setValueAtTime(f, t); v.frequency.linearRampToValueAtTime(f * .9, end); lfo.frequency.value = 9 + Math.random() * 2; vib.gain.value = f * .05; lfo.connect(vib); vib.connect(v.frequency); trem.gain.value = .7; td.gain.value = .3; lfo.connect(td); td.connect(trem.gain);
+    en.gain.setValueAtTime(.0001, t); en.gain.exponentialRampToValueAtTime(vol, t + .05); en.gain.setValueAtTime(vol, t + dur * .7); en.gain.exponentialRampToValueAtTime(.0001, end);
+    [[680, 4, 1], [1500, 6, .6], [2400, 6, .25]].forEach(([fr, q, a], i) => { const b = actx.createBiquadFilter(), ga = actx.createGain(); b.type = 'bandpass'; b.Q.value = q; if (!i) { b.frequency.setValueAtTime(280, t); b.frequency.linearRampToValueAtTime(fr, t + .09); } else b.frequency.value = fr; ga.gain.value = a; v.connect(b); b.connect(ga); ga.connect(trem); });
+    trem.connect(en); en.connect(actx.destination); v.start(t); lfo.start(t); v.stop(end + .02); lfo.stop(end + .02);
+  } catch (e) { /* kein Ton verfügbar */ }
+}
+const onSheep = e => { if (!sheepHit) return false; const r = cv.width / innerWidth; return Math.hypot(e.clientX * r - sheepHit.x, e.clientY * r - sheepHit.y) < sheepHit.r; };
+cv.addEventListener('pointermove', e => { cv.style.cursor = onSheep(e) ? 'pointer' : ''; });
+let swipe = null;      // Wischen über die Szene wechselt den Tag
+cv.addEventListener('pointerdown', e => { swipe = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointerup', e => { if (!swipe) return; const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null; if (abs(dx) > 50 && abs(dx) > abs(dy) * 1.5) select(selected + (dx < 0 ? 1 : -1)); });
+cv.addEventListener('pointercancel', () => { swipe = null; });
+cv.addEventListener('click', e => { if (onSheep(e) && hop <= 0) { hop = 1; baa(); } });
+
+if (test && test.kind === 'klar') test.kind = 'sonne', test.phase = 'nacht';
+render(); refresh(false); requestAnimationFrame(frame);
+setInterval(() => { render(); refresh(false); }, MIN);      // refresh prüft selbst, ob 5 bzw. 30 Minuten um sind
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});      // startet auch ohne Netz
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); refresh(false); } });
+})();
+</script>
+</body>
+</html>
