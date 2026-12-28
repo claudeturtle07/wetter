@@ -137,9 +137,9 @@
     .day .p { font-size: .76rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .credits { left: 1rem; right: 1rem; bottom: max(env(safe-area-inset-bottom) - .6rem, .4rem); font-size: .68rem; justify-content: center; gap: .8rem; white-space: nowrap; }
 
-    .radarbtn { position: absolute; right: 0; top: 3.7rem; margin: 0; max-width: 11.2rem; padding: .5rem .8rem .5rem .6rem; gap: .55rem; }
-    .radarbtn svg { width: 1.9rem; height: 1.9rem; }
-    .radarbtn small { font-size: .8rem; } .radarbtn b { font-size: .95rem; }
+    .radarbtn { position: absolute; right: -.5rem; top: -.35rem; margin: 0; padding: .2rem .75rem .2rem .5rem; gap: .45rem; border-radius: 1rem; white-space: nowrap; box-sizing: border-box; }      /* flach in der Ecke, damit Sonne und Mond frei bleiben */
+    .radarbtn svg { width: 1.6rem; height: 1.6rem; }
+    .radarbtn small { font-size: .72rem; line-height: 1.2; } .radarbtn b { font-size: .84rem; }
     .radar { width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; margin: 0; }
     .rhead { padding: calc(env(safe-area-inset-top) + 12px) 12px 10px 16px; }
     .rhead > div:first-child { flex: 1 1 0; min-width: 0; } .rtime { font-size: 26px; white-space: nowrap; } .rtime span { font-size: 14px; }
@@ -153,6 +153,7 @@
     .temp { font-size: 4rem; } .stats dd small { display: none; } .stats { margin-top: .4rem; gap: .25rem .8rem; }
     .day canvas { height: 2.3rem; width: 2.7rem; } .hours canvas { height: 1.8rem; }
   }
+  @media (max-aspect-ratio: 1/1) and (max-width: 350px) { .radarbtn { padding-left: .75rem; } .radarbtn svg { display: none; } }
   /* ---------- Handy quer: nur das Wichtigste ---------- */
   @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
 
@@ -483,8 +484,9 @@ function renderInfo() {
     const measured = L.temp.src !== 'Modellwert' && L.temp.src !== 'Test';
     if (measured && !old) when.append(el('span', 'dot'));
     when.append(test ? 'Testansicht, kein echtes Wetter'
-      : measured ? `${old ? 'Letzte Messung' : 'Live'}, ${L.time.slice(11)} Uhr, ${L.temp.src}${L.temp.km ? ` (${L.temp.km} km)` : ''}`
-      : `Modellwert für ${L.time.slice(11)} Uhr`);
+      : measured ? `${old ? 'Stand' : 'Live,'} ${L.time.slice(11)} Uhr`
+      : `Modell, ${L.time.slice(11)} Uhr`);
+    if (measured && !test) when.append(el('span', 'long', `, ${L.temp.src}${L.temp.km ? ` (${L.temp.km} km)` : ''}`));      // am Handy sitzt dort der Radar-Knopf
     $('temp').textContent = deg(L.temp.v);
     $('desc').textContent = describe(L.kind, L.phase, L.rate);
     $('feels').textContent = L.feels === null ? '' : 'Gefühlt ' + deg(L.feels);
@@ -500,7 +502,7 @@ function renderInfo() {
     setEnv({ variant: L.variant, kind: L.kind, phase: L.phase, cold: L.temp.v < 5, wind: L.wind.v ?? 10, rate: L.rate });
   } else {
     const d = days[selected - 1]; if (!d) return;
-    when.textContent = new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const day = n => new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: n, day: 'numeric', month: n }); when.append(el('span', 'long', day('long')), el('span', 'short', day('short')));
     const lo = el('small', '', deg(d.lo)); $('temp').replaceChildren(deg(d.hi), lo);
     $('desc').textContent = describe(d.kind, 'tag', d.rate) + (d.nightWet ? ', nachts Niederschlag' : '');
     $('feels').textContent = 'Gefühlt bis ' + deg(d.feels);
@@ -1369,9 +1371,9 @@ function rainText() {
   const wet = l.map(f => f.v >= 1), last = l.length - 1, hold = (i, w) => wet[i] === w && wet[min(i + 1, last)] === w;      // ein einzelner Ausreißer zählt nicht
   const what = live && live.temp.v !== null && live.temp.v <= 1 ? 'Schnee' : 'Regen', starts = hold(0, true), k = l.findIndex((f, i) => hold(i, !starts));
   const span = l[last].at - now >= 105 * MIN ? '2 Stunden' : max(5, Math.round((l[last].at - now) / MIN / 5) * 5) + ' Min.';
-  if (k < 0) return starts ? `${what}, noch mind. ${span}` : `${span} trocken`;
+  if (k < 0) return starts ? `${what}, mind. ${span}` : `${span} trocken`;
   const m = max(5, Math.round((l[k].at - now) / MIN / 5) * 5);
-  return starts ? `${what} endet in etwa ${m} Min.` : `${what} in etwa ${m} Min.`;
+  return starts ? `${what} endet in ca. ${m} Min.` : `${what} in ca. ${m} Min.`;
 }
 function renderRain() {
   const t = rainText(), d = days[selected - 1];
